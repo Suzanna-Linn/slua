@@ -30,8 +30,8 @@ To save space, SLua uses a two-table system for every function:
 #### Long Scripts: What happens in a normal function with over 256 lines?
 
 If we have a large function with 1,000 lines, SLua, to save memory, groups instructions together.  
-It calculates a Group Size. Group sizes are always powers of 2 (1, 2, 4, 8, 16, etc.).  
-If the compiler groups 64 instructions together, it only needs to save one 4-byte Base Line for all 64 instructions. To find the exact line of instruction #3, SLua looks at the group's Base Line and just adds instruction #3's 1-byte offset.
+- It calculates a Group Size. Group sizes are always powers of 2 (1, 2, 4, 8, 16, etc.).  
+- If the compiler groups 64 instructions together, it only needs to save one 4-byte Base Line for all 64 instructions. To find the exact line of instruction #3, SLua looks at the group's Base Line and just adds instruction #3's 1-byte offset.
 
 #### The "Worst-Case" Rule: How Group Size is Calculated
 
@@ -52,8 +52,10 @@ What happens if we have a massive gap in our function where no outer instruction
 - A massive multi-line string ([[ ... ]]).
 - A large inner function (such as a 300-line local function defined inside Main, or nested inside another function).
 
-Why does an inner function act just like 300 lines of comments? Because every function gets its own separate tables! All the code inside that inner function is compiled into the inner function's tables, not the outer function's. From the outer function's point of view, those 300 lines produce only a single instruction to create the inner function, followed by a 300-line gap before the next outer instruction after end.  
-When the compiler checks its instruction groups on that outer function, it hits two neighboring instructions separated by more than 255 lines (for example, line 10 and line 310). Even with a Group Size of 2, those two instructions cannot share a single Base Line—the offset would overflow past 255!  
+Why does an inner function act just like 300 lines of comments? Because every function gets its own separate tables! All the code inside that inner function is compiled into the inner function's tables, not the outer function's. From the outer function's point of view, those 300 lines produce only a single instruction to create the inner function, followed by a 300-line gap before the next outer instruction after end.
+
+When the compiler checks its instruction groups on that outer function, it hits two neighboring instructions separated by more than 255 lines (for example, line 10 and line 310). Even with a Group Size of 2, those two instructions cannot share a single Base Line—the offset would overflow past 255!
+
 Following the rule, the compiler's only solution is to shrink the Group Size to its absolute minimum: 1 instruction per group.
 
 The Result: Because the Group Size applies to the whole function, every single VM instruction in that function suddenly gets its own dedicated 4-byte Base Line, plus its 1-byte offset (5 bytes per instruction instead of ~1 byte). (Note: the inner function itself is unaffected and keeps its own normal Group Size—only the outer function pays this penalty!)
