@@ -29,13 +29,14 @@ To save space, SLua uses a two-table system for every function:
 
 #### Long Scripts: What happens in a normal function with over 256 lines?
 
-If we have a large function with 1,000 lines, SLua, to save memory, groups instructions together.  
+If we have a large function with 1,000 lines, SLua, to save memory, groups instructions together:
 - It calculates a Group Size. Group sizes are always powers of 2 (1, 2, 4, 8, 16, etc.).  
 - If the compiler groups 64 instructions together, it only needs to save one 4-byte Base Line for all 64 instructions. To find the exact line of instruction #3, SLua looks at the group's Base Line and just adds instruction #3's 1-byte offset.
 
 #### The "Worst-Case" Rule: How Group Size is Calculated
 
-Here is the catch: The Group Size must be the exact same for the entire function.  
+Here is the catch: The Group Size must be the exact same for the entire function.
+
 Because the 1-byte offset can only hold a maximum value of 255, a single Base Line can never stretch across a gap larger than 256 lines of our code. To figure out how big a group can safely be, the compiler looks for the "worst-case scenario."
 
 Here is how it calculates it:
