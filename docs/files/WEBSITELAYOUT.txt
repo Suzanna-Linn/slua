@@ -1,0 +1,40 @@
+
+  <header>
+    <div class="logo">MySite</div>
+    <nav>
+      <!-- using links, same page for all users
+      <a href="index">Home</a>
+      <a href="history">History</a>
+      <a href="characteristics">Characteristics</a>
+      <a href="moons">Moons</a>
+      <a href="exploration">Exploration</a>
+      -->
+      <!-- using buttons, different page for each user -->
+      <form action="" method="post"><button type="submit" name="page" value="index">Home</button></form>
+      <form action="" method="post"><button type="submit" name="page" value="history">History</button></form>
+      <form action="" method="post"><button type="submit" name="page" value="characteristics">Characteristics</button></form>
+      <form action="" method="post"><button type="submit" name="page" value="moons">Moons</button></form>
+      <form action="" method="post"><button type="submit" name="page" value="exploration">Exploration</button></form>
+      <!-- -->
+    </nav>
+    <button id="toggle-theme">🌙 Dark Mode</button>
+  </header>
+  <main>@CONTENT@</main>
+  <script>
+    const btn = document.getElementById("toggle-theme");
+    const body = document.body;
+    if (localStorage.getItem("theme") === "dark") {
+      body.classList.add("dark");
+      btn.textContent = "☀️ Light Mode";
+    }
+    btn.addEventListener("click", () => {
+      body.classList.toggle("dark");
+      if (body.classList.contains("dark")) {
+        btn.textContent = "☀️ Light Mode";
+        localStorage.setItem("theme", "dark");
+      } else {
+        btn.textContent = "🌙 Dark Mode";
+        localStorage.setItem("theme", "light");
+      }
+    });
+  </script>
