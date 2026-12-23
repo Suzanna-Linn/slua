@@ -1,0 +1,835 @@
+
+local html = [=[
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Radar</title>
+<style type="text/css">/*<![CDATA[*/
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #0d1118;
+    color: #e6ebf2;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+  }
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 8px;
+    gap: 8px;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #151b26;
+    border: 1px solid #253042;
+    border-radius: 8px;
+    padding: 6px 10px;
+    flex-shrink: 0;
+  }
+  .title { font-weight: 700; font-size: 13px; letter-spacing: 0.4px; color: #f4f7fb; }
+  .counts { font-size: 12px; color: #8b98ad; margin-left: 6px; font-weight: 500; }
+  .top-actions { display: flex; gap: 6px; }
+  .btn {
+    background: #1d2636;
+    color: #dce4f0;
+    border: 1px solid #2d3b52;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .btn:hover { background: #273348; border-color: #425575; }
+  .btn.active { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+
+  .menu-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .menu-grid .btn { text-align: center; padding: 5px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .list-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: #121822;
+    border: 1px solid #222c3d;
+    border-radius: 8px;
+  }
+  .list-wrap::-webkit-scrollbar { width: 6px; }
+  .list-wrap::-webkit-scrollbar-track { background: #0f141d; border-radius: 8px; }
+  .list-wrap::-webkit-scrollbar-thumb { background: #2e3b52; border-radius: 8px; }
+  .list-wrap::-webkit-scrollbar-thumb:hover { background: #415373; }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-bottom: 1px solid #1a2230;
+    cursor: pointer;
+    gap: 8px;
+    transition: background 0.1s;
+  }
+  .row:last-child { border-bottom: none; }
+  .row:hover { background: #1a2333; }
+  .row.selected { background: #202d44; box-shadow: inset 3px 0 0 #3b82f6; }
+
+  .row-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .name {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .val {
+    font-size: 12px;
+    color: #9aa8be;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 42%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: right;
+  }
+  .empty {
+    text-align: center;
+    color: #6b788e;
+    padding: 28px 12px;
+    font-size: 12px;
+  }
+
+  .card {
+    flex-shrink: 0;
+    background: #151c28;
+    border: 1px solid #2b384e;
+    border-radius: 8px;
+    padding: 8px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card.open { display: flex; }
+  .card-head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .avatar-box {
+    width: 76px;
+    height: 76px;
+    border-radius: 6px;
+    background: #0d1118;
+    border: 1px solid #28354a;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #637087;
+    font-size: 11px;
+  }
+  .avatar-box img { width: 100%; height: 100%; object-fit: fill; display: block; }
+  .card-title-wrap { flex: 1; min-width: 0; }
+  .card-name {
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    font-size: 11px;
+    color: #8f9cb2;
+  }
+  .badge {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: #1e2838;
+    border: 1px solid #303f58;
+  }
+  .close-btn {
+    align-self: flex-start;
+    background: transparent;
+    border: none;
+    color: #8b98ad;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 4px;
+  }
+  .close-btn:hover { color: #ffffff; }
+
+  .details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px 10px;
+    font-size: 11px;
+    background: #10151f;
+    border: 1px solid #1e2736;
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  .det-item { display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
+  .det-k { color: #7e8ca3; flex-shrink: 0; }
+  .det-v { color: #dbe3ef; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .card-actions { display: flex; gap: 6px; }
+  .link-btn {
+    flex: 1;
+    text-align: center;
+    text-decoration: none;
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .link-btn:hover { background: #29384f; }
+/*]]>*/</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div>
+      <span class="title">RADAR</span>
+      <span class="counts" id="counts">Loading...</span>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn" id="dirBtn" onclick="toggleDir()">&#9650; Asc</button>
+      <button type="button" class="btn" onclick="action('scan')">&#8635;</button>
+    </div>
+  </div>
+
+  <div class="menu-grid" id="menuGrid">
+    <button type="button" class="btn" data-col="distance">Distance</button>
+    <button type="button" class="btn" data-col="language">Language</button>
+    <button type="button" class="btn" data-col="groupTag">Group Tag</button>
+    <button type="button" class="btn" data-col="gender">Gender</button>
+    <button type="button" class="btn" data-col="complexity">Complexity</button>
+    <button type="button" class="btn" data-col="arrivedTime">Arrived</button>
+    <button type="button" class="btn" data-col="dateBorn">Born Date</button>
+    <button type="button" class="btn" data-col="type">Type</button>
+  </div>
+
+  <div class="list-wrap" id="listWrap">
+    <div class="empty">Scanning region...</div>
+  </div>
+
+  <div class="card" id="detailCard">
+    <div class="card-head">
+      <div class="avatar-box" id="avatarBox">No Pic</div>
+      <div class="card-title-wrap">
+        <div class="card-name" id="cardName"></div>
+        <div class="card-sub">
+          <span class="badge" id="cardBadge"></span>
+          <span id="cardDist"></span>
+        </div>
+      </div>
+      <button type="button" class="close-btn" onclick="action('close')">&#215;</button>
+    </div>
+    <div class="details-grid" id="detailsGrid"></div>
+    <div class="card-actions" id="cardActions"></div>
+  </div>
+</div>
+
+<script type="text/javascript">/*<![CDATA[*/
+const COLORS = {
+  1: "#FFC738", // Warm Gold
+  2: "#4DF285", // Bright Mint
+  3: "#59D1FF", // Sky Cyan
+  4: "#D18CFF", // Bright Lavender
+  5: "#F0F2F7", // Crisp Off-White
+  6: "#949EAD"  // Cool Slate Gray
+};
+
+let inFlight = false;
+let currentState = null;
+
+const IS_SL_VIEWER = /SecondLife\/|Dullahan:/i.test(navigator.userAgent || "");
+
+function clearEl(el) {
+  while (el.firstChild) {
+    el.removeChild(el.firstChild);
+  }
+}
+
+document.querySelectorAll("#menuGrid .btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    action("sort?by=" + encodeURIComponent(btn.getAttribute("data-col")));
+  });
+});
+
+function toggleDir() {
+  const next = currentState && currentState.desc ? "0" : "1";
+  action("sort?desc=" + next);
+}
+
+async function action(endpoint) {
+  try {
+    const res = await fetch(endpoint, { cache: "no-store" });
+    if (res.ok) render(await res.json());
+  } catch (_) {}
+}
+
+async function poll() {
+  if (inFlight) return;
+  inFlight = true;
+  try {
+    const res = await fetch("display", { cache: "no-store" });
+    if (res.ok) render(await res.json());
+  } catch (_) {
+  } finally {
+    inFlight = false;
+  }
+}
+
+function makeDetailItem(label, val) {
+  const item = document.createElement("div");
+  item.className = "det-item";
+
+  const k = document.createElement("span");
+  k.className = "det-k";
+  k.textContent = label;
+
+  const v = document.createElement("span");
+  v.className = "det-v";
+  v.textContent = String(val ?? "");
+
+  item.appendChild(k);
+  item.appendChild(v);
+  return item;
+}
+
+function render(state) {
+  currentState = state;
+  const people = Array.isArray(state.people) ? state.people : [];
+
+  document.getElementById("counts").textContent =
+    state.active + " here" + (state.gone > 0 ? " \u2022 " + state.gone + " gone" : "");
+
+  const dirBtn = document.getElementById("dirBtn");
+  dirBtn.textContent = state.desc ? "\u25BC Desc" : "\u25B2 Asc";
+  dirBtn.classList.toggle("active", !!state.desc);
+
+  document.querySelectorAll("#menuGrid .btn").forEach(btn => {
+    btn.classList.toggle("active", btn.getAttribute("data-col") === state.sortBy);
+  });
+
+  const listWrap = document.getElementById("listWrap");
+  clearEl(listWrap);
+
+  if (people.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "No avatars found";
+    listWrap.appendChild(empty);
+  } else {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i];
+      const color = COLORS[p.t] || "#F0F2F7";
+      const row = document.createElement("div");
+      row.className = "row" + (state.selected && state.selected.id === p.id ? " selected" : "");
+      row.addEventListener("click", () => {
+        action("select?id=" + encodeURIComponent(p.id));
+      });
+
+      const left = document.createElement("div");
+      left.className = "row-left";
+
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = color;
+
+      const name = document.createElement("span");
+      name.className = "name";
+      name.style.color = color;
+      name.textContent = String(p.n ?? "");
+
+      left.appendChild(dot);
+      left.appendChild(name);
+
+      const val = document.createElement("span");
+      val.className = "val";
+      val.textContent = String(p.v ?? "");
+
+      row.appendChild(left);
+      row.appendChild(val);
+      frag.appendChild(row);
+    }
+    listWrap.appendChild(frag);
+  }
+
+  const card = document.getElementById("detailCard");
+  if (!state.selected) {
+    card.classList.remove("open");
+    return;
+  }
+
+  const s = state.selected;
+  const sColor = COLORS[s.type] || "#F0F2F7";
+  card.classList.add("open");
+
+  const cardName = document.getElementById("cardName");
+  cardName.textContent = String(s.name ?? "");
+  cardName.style.color = sColor;
+
+  const badge = document.getElementById("cardBadge");
+  badge.textContent = String(s.typeLabel ?? "");
+  badge.style.color = sColor;
+
+  document.getElementById("cardDist").textContent = String(s.dist ?? "");
+
+  const avatarBox = document.getElementById("avatarBox");
+  if (s.picUrl) {
+    const existingImg = avatarBox.querySelector("img");
+    if (!existingImg || existingImg.getAttribute("src") !== s.picUrl) {
+      clearEl(avatarBox);
+      const img = document.createElement("img");
+      img.setAttribute("src", s.picUrl);
+      img.setAttribute("alt", "");
+      img.addEventListener("error", () => {
+        clearEl(avatarBox);
+        avatarBox.textContent = "No Pic";
+      });
+      avatarBox.appendChild(img);
+    }
+  } else if (s.picLoading) {
+    clearEl(avatarBox);
+    avatarBox.textContent = "Loading...";
+  } else {
+    clearEl(avatarBox);
+    avatarBox.textContent = "No Pic";
+  }
+
+  const detailsGrid = document.getElementById("detailsGrid");
+  clearEl(detailsGrid);
+  detailsGrid.appendChild(makeDetailItem("Born Date", s.born));
+  detailsGrid.appendChild(makeDetailItem("Arrived", s.arrived));
+  detailsGrid.appendChild(makeDetailItem("Complexity", s.comp));
+  detailsGrid.appendChild(makeDetailItem("Gender", s.gender));
+  detailsGrid.appendChild(makeDetailItem("Language", s.lang));
+  detailsGrid.appendChild(makeDetailItem("Group Tag", s.group));
+
+  const cardActions = document.getElementById("cardActions");
+  clearEl(cardActions);
+  const link = document.createElement("a");
+  link.className = "link-btn";
+  if (IS_SL_VIEWER) {
+    link.setAttribute("href", "secondlife:///app/agent/" + encodeURIComponent(s.id) + "/about");
+    link.textContent = "Open Profile";
+  } else {
+    link.setAttribute("href", "https://world.secondlife.com/resident/" + encodeURIComponent(s.id));
+    link.setAttribute("target", "_blank");
+    link.setAttribute("rel", "noopener noreferrer");
+    link.textContent = "Web Profile";
+  }
+  cardActions.appendChild(link);
+}
+
+poll();
+setInterval(poll, 2500);
+/*]]>*/</script>
+</body>
+</html>
+]=]
+
+local SEND_URL_BY_EMAIL = false
+
+local SECONDS_SCAN = 10
+local SECONDS_AFTER_LEAVING = 300
+
+local FACE_MEDIA = 4
+
+local TYPES = { rezzday = 1, friend = 2, group = 3, bot = 4, others = 5, gone = 6 }
+
+local TYPE_LABELS = {
+    [TYPES.rezzday] = "rezzday",
+    [TYPES.friend]  = "friend",
+    [TYPES.group]   = "group",
+    [TYPES.bot]     = "bot",
+    [TYPES.others]  = "other",
+    [TYPES.gone]    = "gone",
+}
+
+local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+
+local url = ""
+
+local info = {}
+local value = "distance"      -- distance, language, groupTag, gender, complexity, arrivedTime, dateBorn, type
+local descending = false
+local selectedId = nil
+
+local dataRequests = {}
+local requestIds = {}
+local totalRequests = 0
+
+local picRequests = {}
+
+local function show(url)
+    ll.SetPrimMediaParams(FACE_MEDIA, {
+        PRIM_MEDIA_CURRENT_URL, url,
+        PRIM_MEDIA_HOME_URL, url,
+        PRIM_MEDIA_AUTO_ZOOM, false,
+        PRIM_MEDIA_FIRST_CLICK_INTERACT, true,
+        PRIM_MEDIA_PERMS_INTERACT, PRIM_MEDIA_PERM_ANYONE,
+        PRIM_MEDIA_PERMS_CONTROL, PRIM_MEDIA_PERM_NONE,
+        PRIM_MEDIA_AUTO_PLAY, true,
+        PRIM_MEDIA_WIDTH_PIXELS, 512,
+        PRIM_MEDIA_HEIGHT_PIXELS, 512,
+    })
+end
+
+local function getParam(params, paramName)
+    local paramValue = ("&" .. params):match("[?&]" .. paramName .. "=([^&#]*)")
+    return if paramValue then ll.UnescapeURL(paramValue:gsub("%+", " ")) else nil
+end
+
+local function getSltDate()
+    local sltOffset = ll.GetWallclock() - ll.GetGMTclock()
+    if sltOffset > 0 then
+        sltOffset -= 86400
+    end
+    sltOffset = math.round(sltOffset / 3600) * 3600
+    return os.date("!%Y-%m-%d", os.time() + sltOffset)
+end
+
+local date = getSltDate()
+local monthDay = date:sub(6)
+local nowTime = os.time()
+
+local FORMAT_VALUES = {
+    distance = function(val)
+        val = tonumber(val)
+        return if val then string.format("%.2f m", val) else "—"
+    end,
+    language = function(val)
+        return if val and val ~= "" then val else "—"
+    end,
+    groupTag = function(val)
+        return if val and val ~= "" then val else "—"
+    end,
+    gender = function(val)
+        val = tonumber(val) or 0.5
+        return if val == 0 then "F"
+            elseif val == 1 then "M"
+            else string.format("%.2f", val)
+    end,
+    complexity = function(val)
+        val = tonumber(val) or 0
+        return if val < 0 then "0" else tostring(val)
+    end,
+    arrivedTime = function(val)
+        val = tonumber(val) or nowTime
+        local sec = math.max(0, nowTime - val)
+        local h, m, s = sec // 3600, sec // 60 % 60, sec % 60
+        return if h > 0 then `{h}h {m}m {s}s`
+            elseif m > 0 then `{m}m {s}s`
+            else `{s}s`
+    end,
+    dateBorn = function(val)
+        if not val or val == "" then return "—" end
+        local y, m, d = val:match("(%d+)-(%d+)-(%d+)")
+        return if d then `{d}-{MONTHS[tonumber(m)]}-{y}` else "—"
+    end,
+    type = function(val)
+        val = tonumber(val) or 0
+        return if val >= 1 and val <= TYPES.bot then TYPE_LABELS[val] else " "
+    end
+}
+
+local function sortInfo()
+    local infoSorted = {}
+    for k in info do
+        table.insert(infoSorted, k)
+    end
+
+    table.sort(infoSorted, function(a, b)
+        local aVal = info[a][value]
+        local bVal = info[b][value]
+        if aVal ~= bVal then
+            if aVal == nil then return false end
+            if bVal == nil then return true end
+            return if not descending then aVal < bVal else aVal > bVal
+        else
+            local aName = info[a].name or ""
+            local bName = info[b].name or ""
+            return if not descending then aName < bName else aName > bName
+        end
+    end)
+
+    return infoSorted
+end
+
+local function buildJson()
+    nowTime = os.time()
+    local sorted = sortInfo()
+    local peopleList = {}
+    local activeCount = 0
+    local goneCount = 0
+
+    for _, id in sorted do
+        local inf = info[id]
+        if inf.type == TYPES.gone then
+            goneCount += 1
+        else
+            activeCount += 1
+        end
+        table.insert(peopleList, {
+            id = id,
+            n = if inf.name and inf.name ~= "" then inf.name else " ",
+            t = inf.type,
+            v = FORMAT_VALUES[value](inf[value] or ""),
+        })
+    end
+
+    local selectedPayload = nil
+    if selectedId and info[selectedId] then
+        local s = info[selectedId]
+        local picUrl = nil
+        if s.profilePic and s.profilePic ~= "" then
+            picUrl = `https://picture-service.secondlife.com/{s.profilePic}/320x240.jpg`
+        end
+        selectedPayload = {
+            id = selectedId,
+            name = if s.name and s.name ~= "" then s.name else " ",
+            type = s.type,
+            typeLabel = TYPE_LABELS[s.type] or "other",
+            picUrl = picUrl,
+            picLoading = (s.profilePic == nil),
+            dist = FORMAT_VALUES.distance(s.distance),
+            lang = FORMAT_VALUES.language(s.language),
+            group = FORMAT_VALUES.groupTag(s.groupTag),
+            gender = FORMAT_VALUES.gender(s.gender),
+            comp = FORMAT_VALUES.complexity(s.complexity),
+            arrived = FORMAT_VALUES.arrivedTime(s.arrivedTime),
+            born = FORMAT_VALUES.dateBorn(s.dateBorn),
+        }
+    end
+
+    return lljson.encode({
+        sortBy = value,
+        desc = descending,
+        active = activeCount,
+        gone = goneCount,
+        people = peopleList,
+        selected = selectedPayload,
+    })
+end
+
+local function sendRequests()
+    while #dataRequests > 0 do
+        local personId = table.remove(dataRequests, 1)
+        if info[personId] then
+            requestIds[ll.RequestAgentData(personId, DATA_BORN)] = personId
+            totalRequests += 1
+            if totalRequests > 19 then
+                break
+            end
+        end
+    end
+end
+
+local function scanPeople()
+    date = getSltDate()
+    monthDay = date:sub(6)
+    nowTime = os.time()
+
+    local myPos = ll.GetPos()
+    local people = ll.GetAgentList(AGENT_LIST_REGION , {})
+    local peopleIn = {}
+
+    for _, personId in people do
+        if not info[personId] then
+            local isBot = bit32.btest(ll.GetAgentInfo(personId), AGENT_AUTOMATED)
+            table.insert(dataRequests, personId)
+            info[personId] = { arrivedTime = nowTime, isBot = isBot }
+        end
+        local inf = info[personId]
+        local position
+        inf.name = ll.GetDisplayName(personId)
+        position, inf.gender, inf.groupTag, inf.complexity = unpack(ll.GetObjectDetails(
+            personId, { OBJECT_POS, OBJECT_BODY_SHAPE_TYPE, OBJECT_GROUP_TAG, OBJECT_RENDER_WEIGHT }))
+        inf.language = ll.GetAgentLanguage(personId)
+        inf.isFriend = ll.IsFriend(personId)
+        inf.distance = if position then ll.VecDist(myPos, position) else nil
+        inf.goneTime = nil
+        inf.type = if inf.dateBorn and inf.dateBorn:sub(6) == monthDay then TYPES.rezzday
+                   elseif inf.isFriend then TYPES.friend
+                   elseif ll.SameGroup(personId) then TYPES.group
+                   elseif inf.isBot then TYPES.bot
+                   else TYPES.others   
+        peopleIn[personId] = true
+    end
+
+    for personId, inf in info do
+        if not peopleIn[personId] then
+            if not inf.goneTime then
+                inf.goneTime = nowTime
+                inf.type = TYPES.gone
+            elseif nowTime - inf.goneTime > SECONDS_AFTER_LEAVING then
+                info[personId] = nil
+                if selectedId == personId then selectedId = nil end
+            end
+        end
+    end
+
+    sendRequests()
+end
+
+local function fetchProfilePic(personId)
+    if not info[personId] or info[personId].profilePic ~= nil then
+        return
+    end
+    for _, targetId in picRequests do
+        if targetId == personId then
+            return
+        end
+    end
+    picRequests[ll.HTTPRequest(
+        `https://world.secondlife.com/resident/{personId}`,
+        { HTTP_METHOD, "GET", HTTP_BODY_MAXLENGTH, 4096 },
+        ""
+    )] = personId
+end
+
+
+function LLEvents.dataserver(queryId, data)
+    local personId = requestIds[queryId]
+    if personId then
+        requestIds[queryId] = nil
+        totalRequests -= 1
+        if info[personId] then
+            info[personId].dateBorn = data
+            if not info[personId].goneTime and data:sub(6) == monthDay then
+                info[personId].type = TYPES.rezzday
+            end
+        end
+        if totalRequests < 11 and #dataRequests > 0 then
+            sendRequests()
+        end
+    end
+end
+
+function LLEvents.http_response(reqId, status, metadata, body)
+    local targetId = picRequests[reqId]
+    if not targetId then
+        return
+    end
+    picRequests[reqId] = nil
+
+    local imageId = ""
+    if status == 200 then
+        local found = body:match('<meta%s+name="imageid"%s+content="([%x%-]+)"')
+            or body:match('secondlife%.com/app/image/([%x%-]+)')
+        if found and #found == 36 and found ~= tostring(NULL_KEY) then
+            imageId = found
+        end
+    end
+
+    if info[targetId] then
+        info[targetId].profilePic = imageId
+    end
+end
+
+function LLEvents.http_request(id, method, body)
+    if method == URL_REQUEST_GRANTED then
+        url = body .. "/init"
+        print(url)
+        if SEND_URL_BY_EMAIL then
+            ll.TargetedEmail(TARGETED_EMAIL_OBJECT_OWNER, "Inworld URL", url)
+        end
+        show(url)
+    elseif method == URL_REQUEST_DENIED then
+        print("Unable to get URL!")
+    elseif method == "GET" then
+        local path = ll.ToLower(ll.GetHTTPHeader(id, "x-path-info"))
+        local query = ll.GetHTTPHeader(id, "x-query-string")
+
+        if path == "/display" then
+            ll.SetContentType(id, CONTENT_TYPE_JSON)
+            ll.HTTPResponse(id, 200, buildJson())
+
+        elseif path == "/sort" then
+            local by = getParam(query, "by")
+            local desc = getParam(query, "desc")
+            if FORMAT_VALUES[by] then
+                value = by
+            end
+            if desc ~= nil then
+                descending = (desc == "1" or desc == "true")
+            end
+            ll.SetContentType(id, CONTENT_TYPE_JSON)
+            ll.HTTPResponse(id, 200, buildJson())
+
+        elseif path == "/select" then
+            local selId = touuid(getParam(query, "id"))
+            if selId and info[selId] then
+                selectedId = selId
+                fetchProfilePic(selectedId)
+            end
+            ll.SetContentType(id, CONTENT_TYPE_JSON)
+            ll.HTTPResponse(id, 200, buildJson())
+
+        elseif path == "/close" then
+            selectedId = nil
+            ll.SetContentType(id, CONTENT_TYPE_JSON)
+            ll.HTTPResponse(id, 200, buildJson())
+
+        elseif path == "/scan" then
+            scanPeople()
+            ll.SetContentType(id, CONTENT_TYPE_JSON)
+            ll.HTTPResponse(id, 200, buildJson())
+
+        else
+            ll.SetContentType(id, CONTENT_TYPE_XHTML)
+            ll.HTTPResponse(id, 200, html)
+        end
+    end
+end
+
+function LLEvents.changed(change)
+    if bit32.btest(change, bit32.bor(CHANGED_REGION, CHANGED_TELEPORT, CHANGED_REGION_START, CHANGED_OWNER)) then
+        ll.ResetScript()
+    end
+end
+
+function LLEvents.on_rez()
+    ll.ResetScript()
+end
+
+ll.RequestURL()
+LLTimers:every(SECONDS_SCAN, scanPeople)()
