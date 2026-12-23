@@ -1,0 +1,188 @@
+
+local FACE_MEDIA = 4
+local WIDTH_MEDIA = 1024
+local HEIGHT_MEDIA = 1024
+
+local htmlTemplate = [=[
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <title>@TITLE@</title>
+  <style id="styles" type="text/css"></style>
+</head>
+<body>
+
+<div id="content" style="width: 100%; height: 100%;"></div>
+
+<script type="text/javascript">
+//<![CDATA[
+const cssUrl = "@CSS_URL@";
+const htmlUrl = "@HTML_URL@";
+const jsUrl = "@JS_URL@";
+const sluaUrl = "@SLUA_URL@";
+
+async function fetchText(url) {
+  if (!url || url.startsWith("@")) return "";
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
+
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    const lines = await res.json();
+    return Array.isArray(lines) ? lines.join("\n") : "";
+  }
+
+  return await res.text();
+}
+
+async function loadPage() {
+  try {
+    const [cssText, htmlText, jsText] = await Promise.all([
+      fetchText(cssUrl).catch((err) => { console.error(err); return ""; }),
+      fetchText(htmlUrl).catch((err) => { console.error(err); return ""; }),
+      fetchText(jsUrl).catch((err) => { console.error(err); return ""; })
+    ]);
+
+    if (cssText) {
+      document.getElementById("styles").textContent = cssText;
+    }
+
+    if (htmlText) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlText, "text/html");
+      const container = document.getElementById("content");
+      container.replaceChildren(...doc.body.childNodes);
+    }
+
+    if (jsText) {
+      const mainScript = document.createElement("script");
+      mainScript.type = "text/javascript";
+      mainScript.textContent = jsText;
+      document.body.appendChild(mainScript);
+    }
+
+    if (typeof initPage === "function") {
+      await initPage();
+    }
+  } catch (err) {
+    console.error("Error loading page:", err);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", loadPage);
+//]]>
+</script>
+</body>
+</html>
+]=]
+
+local LINK_CHANNEL_MOAP = 9000
+
+local url = ""
+local urlRequestId = nil
+local responseHtml = ""
+local loadUrls = {}
+
+local function showUrl(mediaUrl)
+    ll.SetPrimMediaParams(FACE_MEDIA, {
+        PRIM_MEDIA_CURRENT_URL, mediaUrl,
+        PRIM_MEDIA_HOME_URL, mediaUrl,
+        PRIM_MEDIA_AUTO_ZOOM, false,
+        PRIM_MEDIA_FIRST_CLICK_INTERACT, true,
+        PRIM_MEDIA_PERMS_INTERACT, PRIM_MEDIA_PERM_ANYONE,
+        PRIM_MEDIA_PERMS_CONTROL, PRIM_MEDIA_PERM_NONE,
+        PRIM_MEDIA_AUTO_PLAY, true,
+        PRIM_MEDIA_WIDTH_PIXELS, WIDTH_MEDIA,
+        PRIM_MEDIA_HEIGHT_PIXELS, HEIGHT_MEDIA,
+    })
+end
+
+local function escapeXml(s)
+    return (s:gsub("[&<>\"']", {
+        ["&"] = "&amp;",
+        ["<"] = "&lt;",
+        [">"] = "&gt;",
+        ['"'] = "&quot;",
+        ["'"] = "&#39;",
+    }))
+end
+
+local function escapeJsString(s)
+    return (s:gsub('[%]\\"\r\n\t<>]', {
+        ["\\"] = "\\\\",
+        ['"'] = '\\"',
+        ["\r"] = "\\r",
+        ["\n"] = "\\n",
+        ["\t"] = "\\t",
+        ["<"] = "\\u003C",
+        [">"] = "\\u003E",
+        ["]"] = "\\u005D",
+    }))
+end
+
+local function buildHtml()
+    local out = htmlTemplate
+    out = ll.ReplaceSubString(out, "@TITLE@", escapeXml(ll.GetObjectDesc()), 0)
+    out = ll.ReplaceSubString(out, "@CSS_URL@", escapeJsString(loadUrls.css), 0)
+    out = ll.ReplaceSubString(out, "@HTML_URL@", escapeJsString(loadUrls.html), 0)
+    out = ll.ReplaceSubString(out, "@JS_URL@", escapeJsString(loadUrls.js), 0)
+    out = ll.ReplaceSubString(out, "@SLUA_URL@", escapeJsString(loadUrls.slua), 0)
+    responseHtml = out
+end
+
+local function tryReady()
+    if loadUrls.css and loadUrls.html and loadUrls.js and loadUrls.slua then
+        buildHtml()
+        if url == "" and urlRequestId == nil then
+            ll.Sleep(2.5)
+            urlRequestId = ll.RequestURL()
+        end
+    end
+end
+
+function LLEvents.link_message(sender_num, num, str, id)
+    if num == LINK_CHANNEL_MOAP then
+        if str == "css" or str == "html" or str == "js" or str == "slua" then
+            loadUrls[str] = id
+            tryReady()
+        end
+    end
+end
+
+function LLEvents.http_request(id, method, body)
+    if id == urlRequestId then
+        urlRequestId = nil
+        if method == URL_REQUEST_GRANTED then
+            url = body
+            print(url)
+            showUrl(url)
+        elseif method == URL_REQUEST_DENIED then
+            print("Unable to get URL: " .. body)
+        end
+        return
+    end
+
+    if method == "GET" then
+        local path = ll.ToLower(ll.GetHTTPHeader(id, "x-path-info"))
+        if path == "" or path == "/" then
+            ll.SetContentType(id, CONTENT_TYPE_XHTML)
+            ll.HTTPResponse(id, 200, responseHtml)
+        else
+            ll.HTTPResponse(id, 404, "Not found")
+        end
+    else
+        ll.HTTPResponse(id, 405, "Method not allowed")
+    end
+end
+
+function LLEvents.changed(change)
+    if bit32.btest(change, bit32.bor(CHANGED_REGION, CHANGED_TELEPORT, CHANGED_REGION_START, CHANGED_OWNER)) then
+        ll.ResetScript()
+    end
+end
+
+function LLEvents.on_rez()
+    ll.ResetScript()
+end
+
