@@ -1,0 +1,61 @@
+
+local LINK_CHANNEL_MOAP = 9000
+local urlRequestId = nil
+
+local function getParam(params, paramName)
+    local paramValue = ("&" .. params):match("[?&]" .. paramName .. "=([^&#]*)")
+    return if paramValue then ll.UnescapeURL(paramValue:gsub("%+", " ")) else nil
+end
+
+function LLEvents.http_request(id, method, body)
+    if id == urlRequestId then
+        urlRequestId = nil
+        if method == URL_REQUEST_GRANTED then
+            ll.MessageLinked(LINK_THIS, LINK_CHANNEL_MOAP, "slua", body)
+        elseif method == URL_REQUEST_DENIED then
+            print("Unable to get URL: " .. body)
+        end
+        return
+    end
+
+    local path = ll.ToLower(ll.GetHTTPHeader(id, "x-path-info"))
+
+    if method == "GET" then
+        local query = ll.GetHTTPHeader(id, "x-query-string")
+        -- local paramValue = getParam(query, "paramName")
+        if path == "" or path == "/" then
+            local response = lljson.encode({})
+            ll.SetContentType(id, CONTENT_TYPE_JSON)
+            ll.HTTPResponse(id, 200, response)
+        else
+            ll.HTTPResponse(id, 404, "Not Found")
+        end
+
+    elseif method == "POST" then
+        -- Assumes JSON body; if using form-urlencoded instead, use getParam(body, "paramName")
+        local data = lljson.decode, body
+        -- local paramValue = data.paramName
+        if path == "" or path == "/" then
+            ll.SetContentType(id, CONTENT_TYPE_JSON)
+            ll.HTTPResponse(id, 200, lljson.encode({ ok = true }))
+        else
+            ll.HTTPResponse(id, 404, "Not Found")
+        end
+
+    else
+        ll.HTTPResponse(id, 405, "Method not allowed")
+    end
+end
+
+function LLEvents.changed(change)
+    if bit32.btest(change, bit32.bor(CHANGED_REGION, CHANGED_TELEPORT, CHANGED_REGION_START, CHANGED_OWNER)) then
+        ll.ResetScript()
+    end
+end
+
+function LLEvents.on_rez()
+    ll.ResetScript()
+end
+
+ll.Sleep(0.25)
+urlRequestId = ll.RequestURL()
