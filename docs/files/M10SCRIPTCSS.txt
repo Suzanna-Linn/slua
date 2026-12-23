@@ -1,0 +1,86 @@
+
+local css = [=[
+/* Add your CSS here (without <style> tags) — you can style body and #content */
+]=]
+
+local cssNotecard = ""  -- Or write your CSS in a notecard (without <style> tags)
+
+local LINK_CHANNEL_MOAP = 9000
+local cssType = CONTENT_TYPE_TEXT
+local urlRequestId = nil
+
+local function notecardToJson(notecardName)
+
+    local function awaitDataserver(f, ...): string
+        local thread = coroutine.running()
+        local queryId
+        local function onDataserver(id, data)
+            if id == queryId then
+                LLEvents:off("dataserver", onDataserver)
+                if coroutine.status(thread) ~= "dead" then
+                    assert(coroutine.resume(thread, data))
+                end
+            end
+        end
+        LLEvents:on("dataserver", onDataserver)
+        queryId = f(...)
+        return coroutine.yield()
+    end
+
+    local numLines = tonumber(awaitDataserver(ll.GetNumberOfNotecardLines, notecardName)) or 0
+    if numLines == 0 then return "[]" end
+    local t = { [numLines] = true }
+
+    return lljson.encode(t, { allow_sparse = true, replacer = function(key, value, parent)
+        if parent then
+            local data = ll.GetNotecardLineSync(notecardName, key)
+            if data == NAK then
+                data = awaitDataserver(ll.GetNotecardLine, notecardName, key)
+            end
+            if data == EOF then data = "" end
+            return data
+        else
+            return value
+        end
+    end })
+end
+
+function LLEvents.http_request(id, method, body)
+    if id == urlRequestId then
+        urlRequestId = nil
+        if method == URL_REQUEST_GRANTED then
+            ll.MessageLinked(LINK_THIS, LINK_CHANNEL_MOAP, "css", body)
+        elseif method == URL_REQUEST_DENIED then
+            print("Unable to get URL: " .. body)
+        end
+        return
+    end
+
+    if method == "GET" then
+        ll.SetContentType(id, cssType)
+        ll.HTTPResponse(id, 200, css)
+    else
+        ll.HTTPResponse(id, 405, "Method not allowed")
+    end
+end
+
+function LLEvents.changed(change)
+    if bit32.btest(change, bit32.bor(CHANGED_REGION, CHANGED_TELEPORT, CHANGED_REGION_START, CHANGED_OWNER)) then
+        ll.ResetScript()
+    end
+end
+
+function LLEvents.on_rez()
+    ll.ResetScript()
+end
+
+ll.Sleep(0.25)
+if cssNotecard ~= "" and ll.GetInventoryType(cssNotecard) == INVENTORY_NOTECARD then
+    assert(coroutine.resume(coroutine.create(function()
+        css = notecardToJson(cssNotecard)
+        cssType = CONTENT_TYPE_JSON
+        urlRequestId = ll.RequestURL()
+    end)))
+else
+    urlRequestId = ll.RequestURL()
+end
