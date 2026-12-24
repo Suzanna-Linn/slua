@@ -16,7 +16,7 @@ Others are in development in Luau.
 
 ### const
 
-*status: released, we can use it in Luau.*
+*status in Luau: released, we can use it in Luau, coming in the next SLua release.*
 
 The **const** keyword is designed for declaring local variables that cannot be reassigned after their initial value is set, providing a way to enforce read-only variables within a script.
 
@@ -82,7 +82,7 @@ print(const) --> 1</code></pre>
 
 ### math library constants
 
-*status: released, we can use it in Luau.*
+*status in Luau: released, we can use it in Luau, coming in the next SLua release.*
 
 New constants added to the math library:
 
@@ -95,9 +95,76 @@ print(math.tau)	   -- > 6.28318530717958647692	 -- 2 * math.pi</code></pre>
 
 *Luau RFC: [Math constants](https://rfcs.luau.org/math-constants.html)*
 
+### coroutine.finally
+
+*status in Luau: released, we can use it in Luau, coming in the next SLua release.*
+
+**`coroutine.finally`** registers a callback function on a coroutine that automatically runs when the coroutine reaches a terminal state—whether it returns normally, throws an unhandled error, or is closed with `coroutine.close`.
+
+This provides a simple, composable way to handle cleanup (such as closing child coroutines or releasing resources) and observe task completion without needing to wrap `coroutine.resume` or poll `coroutine.status`.
+
+##### Signature & Callback Behavior
+
+`coroutine.finally(co, callback)`
+
+When `co` terminates, `callback` is invoked with a `status` string and any relevant result values:
+- **`"finished"`:** `callback("finished", ...results)` — The coroutine returned normally. All return values are forwarded to the callback.
+- **`"error"`:** `callback("error", err)` — The coroutine stopped due to an unhandled error. The error value is passed as the second argument.
+- **`"cancelled"`:** `callback("cancelled")` — The coroutine was closed externally via `coroutine.close`. No extra arguments are passed.
+
+##### Key Rules
+- **Multiple callbacks:** You can register multiple callbacks on the same coroutine (useful when independent systems observe the same task). They run in **LIFO** order (last registered, first called).
+- **Synchronous execution:** Callbacks fire once, right before `coroutine.resume` or `coroutine.close` returns to its caller.
+- **Active coroutines only:** `co` must be a coroutine created with `coroutine.create` that has not already finished (registering on a `"dead"` coroutine throws an error).
+
+<pre class="language-sluab"><code class="language-sluab">-- tracking coroutine outcomes with coroutine.finally
+local co = coroutine.create(function(x: number)
+    coroutine.yield("working...")
+    return x * 2
+end)
+
+coroutine.finally(co, function(status, ...)
+    if status == "finished" then
+        print("Done! Result:", ...)
+    elseif status == "error" then
+        print("Failed with:", ...)
+    elseif status == "cancelled" then
+        print("Task was cancelled")
+    end
+end)
+
+local ok, msg = coroutine.resume(co, 21) -- runs until yield
+print(msg)                               -- Output: working...
+
+coroutine.resume(co)                     -- returns 42 and triggers finally
+                                         -- Output: Done! Result:  42</code></pre>
+
+<pre class="language-sluab"><code class="language-sluab">-- automatic cleanup: closing a child coroutine when its parent stops
+local parent = coroutine.create(function()
+    local child = coroutine.create(function()
+        print("Child started")
+        coroutine.yield()
+        print("Child finished") -- never reached if parent is closed
+    end)
+
+    -- Close the child whenever the parent finishes, errors, or is cancelled
+    coroutine.finally(coroutine.running(), function()
+        coroutine.close(child)
+        print("Child cleaned up")
+    end)
+
+    coroutine.resume(child)
+    coroutine.yield()
+end)
+
+coroutine.resume(parent) -- Output: Child started
+coroutine.close(parent)  -- Output: Child cleaned up</code></pre>
+
+*Luau RFC: [coroutine.finally](https://rfcs.luau.org/function-coroutine-finally.html)*
+
 ### class
 
-*status: implemented, in testing, not released.*
+*status in Luau: implemented, in testing, not released.*
 
 The native **class** feature is a built-in language construct designed to define object-oriented class structures directly.
 
@@ -432,7 +499,7 @@ print(class.isa(hauler, Spaceship)) -- Output: true</code></pre>
 
 ### export
 
-*status: implemented, in testing, not released.*
+*status in Luau: implemented, in testing, not released.*
 
 The **export** keyword serves as a mechanism to expose definitions from a module script so they can be accessed by other scripts that import it via **require()**.
 
