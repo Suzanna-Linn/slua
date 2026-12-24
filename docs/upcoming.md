@@ -142,6 +142,7 @@ Class definitions are a block construct, enclosed in **class** and **end**:
 - Uninitialized fields default to `nil`.
 - **public** fields can be read and written from anywhere, including dynamically with bracket notation (`obj["x"]`). Reading or writing a nonexistent property throws an error.
 - **private** fields are only accessible from inside methods of the declaring class (whether on `self` or on another instance of that class). Attempting to access them from external code—or even from a subclass—raises an error.
+	- **private** members use a single leading underscore (double underscores `__` are reserved for `__init` and metamethods).
 
 <pre class="language-sluab"><code class="language-sluab">-- private fields are accessible across instances of the declaring class
 class Money
@@ -173,6 +174,7 @@ print(Money(100) == Money(100))         -- Output: true</code></pre>
   - If a method’s first argument is named **self**, it should be invoked with the **instance:method()** call syntax. This is not strictly required, but the compiler and optimizers may deoptimize code that doesn’t.
   - If a method accepts no arguments or if its first argument is not named **self**, it should be invoked via the **Class.method()** syntax. This is the same as “static methods” from other languages.
 - **private** instance and static methods follow the same encapsulation rules as private fields and can only be called from within methods of the declaring class.
+- Methods are read-only and cannot be reassigned or overwritten at runtime on either the class or an instance.
 
 ##### Constructors & Instantiation (`__init`)
 To create a new instance of a class, we invoke the class as if it were a function:
@@ -180,6 +182,7 @@ To create a new instance of a class, we invoke the class as if it were a functio
 - **Default table constructor:** If no `__init` is defined (and neither the class nor any ancestor defines `private` fields or `__init`), calling the class accepts a single table containing initial values for its public fields (e.g., `Point { x = 1, y = 2 }`). Any omitted fields default to `nil`.
 - **Classes with `private` fields:** Any class that declares `private` fields must define an `__init` constructor; the default table constructor cannot be used.
 - **Explicit calls:** You can explicitly call `instance:__init(...)` on an existing object to re-initialize it, or call `BaseClass.__init(self, ...)` from a subclass constructor.
+- **No automatic table mapping with `__init`:** Once a class defines `__init`, the default table constructor is replaced—calling `ClassName { x = 1 }` will pass that table as the first argument to `__init` rather than automatically populating fields.
 
 <pre class="language-sluab"><code class="language-sluab">-- default table constructor (partial fields + bracket access)
 class Box
@@ -339,7 +342,8 @@ A new library for classes.
 - **`class.classof(o: any): class?`**  
   Returns the most specific class of the object `o`, or `nil` if `o` is not a class instance (including if `o` is a class object itself).
 
-<pre class="language-sluab"><code class="language-sluab">local c = Cat("Whiskers")
+<pre class="language-sluab"><code class="language-sluab">-- using Animal and Cat from above
+local c = Cat("Whiskers")
 
 print(class.classof(c) == Cat) -- Output: true (most specific class)
 print(class.isa(c, Cat))       -- Output: true
