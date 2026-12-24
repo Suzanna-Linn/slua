@@ -141,8 +141,9 @@ Class definitions are a block construct, enclosed in **class** and **end**:
 - Fields are introduced with the **public** or **private** keyword, and optionally accept Luau type annotations (e.g., `public x: number`). In the future, **const** may also be added.
 - Uninitialized fields default to `nil`.
 - **public** fields can be read and written from anywhere, including dynamically with bracket notation (`obj["x"]`). Reading or writing a nonexistent property throws an error.
-- **private** fields are only accessible from inside methods of the declaring class (whether on `self` or on another instance of that class). Attempting to access them from external code—or even from a subclass—raises an error.
-	- **private** members use a single leading underscore (double underscores `__` are reserved for `__init` and metamethods).
+- **private** fields are only accessible from inside methods of the declaring class (whether on `self` or on another instance of that class). Attempting to access them from external code, or even from a subclass, raises an error.
+	- **private** members must use a single leading underscore (double underscores `__` are reserved for `__init` and metamethods).
+	- **Gotcha with tables:** Inside a class method body, any dot access `.` with an underscore-prefixed name (such as `tbl._key`) is treated as a private field access on the declaring class, even if `tbl` is a regular table. To access an underscore-prefixed key on a table inside a method, use bracket notation (`tbl["_key"]`). Conversely, bracket notation (`self["_x"]`) cannot be used to dynamically access private fields.
 
 <pre class="language-sluab"><code class="language-sluab">-- private fields are accessible across instances of the declaring class
 class Money
@@ -179,10 +180,10 @@ print(Money(100) == Money(100))         -- Output: true</code></pre>
 ##### Constructors & Instantiation (`__init`)
 To create a new instance of a class, we invoke the class as if it were a function:
 - **Custom constructor (`__init`):** Defining `function __init(self, ...)` lets you accept custom arguments when calling `ClassName(...)`. Any return value from `__init` is discarded during instantiation.
-- **Default table constructor:** If no `__init` is defined (and neither the class nor any ancestor defines `private` fields or `__init`), calling the class accepts a single table containing initial values for its public fields (e.g., `Point { x = 1, y = 2 }`). Any omitted fields default to `nil`.
-- **Classes with `private` fields:** Any class that declares `private` fields must define an `__init` constructor; the default table constructor cannot be used.
+- **Default table constructor:** If no `__init` is defined (and neither the class nor any ancestor defines `private` fields or `__init`), calling the class requires a single table containing initial values for its public fields (e.g., `Point { x = 1, y = 2 }`). Any omitted fields default to `nil`, though calling the class with no arguments at all (e.g., `Point()`) raises an error, use `Point {}` instead.
+- **Classes with `private` fields:** Any class that declares (or inherits) `private` fields must define an `__init` constructor; the default table constructor cannot be used.
 - **Explicit calls:** You can explicitly call `instance:__init(...)` on an existing object to re-initialize it, or call `BaseClass.__init(self, ...)` from a subclass constructor.
-- **No automatic table mapping with `__init`:** Once a class defines `__init`, the default table constructor is replaced—calling `ClassName { x = 1 }` will pass that table as the first argument to `__init` rather than automatically populating fields.
+- **No automatic table mapping with `__init`:** Once a class defines `__init`, the default table constructor is replaced, calling `ClassName { x = 1 }` will pass that table as the first argument to `__init` rather than automatically populating fields.
 
 <pre class="language-sluab"><code class="language-sluab">-- default table constructor (partial fields + bracket access)
 class Box
@@ -286,6 +287,8 @@ Classes can define the following metamethods. They all work just like they do on
 
 SLua might also define **`__tojson`**.
 
+**Note:** Metamethods declared in a class apply to **instances** (`object`), not to the **class** itself. Calling `ClassName(...)` always constructs an instance rather than invoking `__call`, and `tostring(ClassName)` always returns the default `"class: ..."` string even if `__tostring` is defined.
+
 <pre class="language-sluab"><code class="language-sluab">-- making an object iterable with __iter
 class Set
     function __iter(self)
@@ -318,7 +321,8 @@ print(entries[1].name, entries[2].name) -- Output: First  Second</code></pre>
 ##### New Datatypes: `"class"` and `"object"`
 There are two new datatypes: **"class"** and **"object"**:
 - The datatype **"class"** serves as a factory for instances of the class and as a namespace for any functions that are defined on the class.
-  - They are always const and frozen.
+  - Class objects are read-only (immutable) at runtime, you cannot add, modify, or overwrite methods or keys on them.
+  - Class objects use reference equality (`==` / `~=`), do not support relational comparisons (`<`, `<=`), and format as `"class: ..."` when passed to `tostring()`.
 - The datatype **"object"** is the instance of the class, similar but not quite the same as a table.
   - **pairs**, **ipairs**, **getmetatable**, and **setmetatable** do not work on class instances. They also cannot be iterated over with the generic **for** loop (unless the class implements **__iter**).
   - Reading or writing a nonexistent class property throws an error. This makes it easy to disambiguate between a nonexistent property and a property whose value is `nil`.
