@@ -173,16 +173,16 @@ Instead of manually calling `buffer.readf32` or `buffer.writef32` multiple times
 ##### Functions & Byte Sizes
 
 `buffer.readvectorf32x2(b: buffer, offset: number): vector`  
-Reads 8 bytes (two `f32` values) at `offset` into `x` and `y`, setting `z` to `0`.
+- Reads 8 bytes (two `f32` values) at `offset` into `x` and `y`, setting `z` to `0`.
 
 `buffer.readvectorf32x3(b: buffer, offset: number): vector`  
-Reads 12 bytes (three `f32` values) at `offset` into `x`, `y`, and `z`.
+- Reads 12 bytes (three `f32` values) at `offset` into `x`, `y`, and `z`.
 
 `buffer.writevectorf32x2(b: buffer, offset: number, value: vector): ()`  
-Writes 8 bytes (`value.x` and `value.y` as `f32`) starting at `offset` (ignoring `value.z`).
+- Writes 8 bytes (`value.x` and `value.y` as `f32`) starting at `offset` (ignoring `value.z`).
 
 `buffer.writevectorf32x3(b: buffer, offset: number, value: vector): ()`  
-Writes 12 bytes (`value.x`, `value.y`, and `value.z` as `f32`) starting at `offset`.
+- Writes 12 bytes (`value.x`, `value.y`, and `value.z` as `f32`) starting at `offset`.
 
 *Note: `buffer.readvectorf32x4` and `buffer.writevectorf32x4` (16 bytes) also exist when the Luau VM is configured for 4-component vectors, not in SLua*
 
