@@ -314,87 +314,144 @@ local min_val = integer.minsigned -- -2^63</code></pre>
 
 *Luau RFC: [64-bit Integer Type](https://rfcs.luau.org/type-long-integer.html)*
 
+Here is the updated documentation using the new structure and keeping your exact style and `<pre class="language-sluab">` formatting:
+
+---
+
 ### class
 
 *status: implemented, in testing, not released.*
 
 The native **class** feature is a built-in language construct designed to define object-oriented class structures directly.
 
-It introduces dedicated contextual keywords (such as class, along with visibility modifiers like public) to natively declare constructor behaviors, instance fields, and methods.
+It introduces dedicated contextual keywords (such as `class`, `open`, `extends`, and visibility modifiers like `public` and `private`) to natively declare constructor behaviors, instance fields, inheritance, and methods.
 
-Comparing: Metatable-Based OOP vs. Native Classes
+#### Comparing: Metatable-Based OOP vs. Native Classes
 
-The Metatable Way (Traditional)
+**The Metatable Way (Traditional)**
 - Traditionally, Lua emulates object-oriented programming (OOP) using prototype-based patterns via standard tables and metatables. An instance is created by assigning a table a metatable whose fallback metamethod points to a prototype table containing the class's methods.
 - While functional, this approach has several drawbacks:
-  - Boilerplate Code: Every class requires repetitive boilerplate to hook up the metatable, configure the index fallback, and define custom instantiation behaviors.
-  - No Built-in Encapsulation: Standard tables do not easily support private or protected fields without creating separate closures for every instance, which causes high memory overhead.
-  - Fragile Type Annotations: Type-checking metatables in Lua is complex. To make classes type-safe in strict mode, developers must often write verbose type aliases, manually separate instance properties from methods, and manage complex intersection types.
+  - **Boilerplate Code:** Every class requires repetitive boilerplate to hook up the metatable, configure the index fallback, and define custom instantiation behaviors.
+  - **No Built-in Encapsulation:** Standard tables do not easily support private or protected fields without creating separate closures for every instance, which causes high memory overhead.
+  - **Fragile Type Annotations:** Type-checking metatables in Lua is complex. To make classes type-safe in strict mode, developers must often write verbose type aliases, manually separate instance properties from methods, and manage complex intersection types.
 
-The Native class Way (New)
-- Instead of relying on runtime table manipulation, native classes allow us to declare the entire structure of an object within a single, cohesive block. Instance fields, accessibility modifiers, initialization parameters, and methods are defined formally. This shifts class definition from a dynamic, emulated runtime mechanism to a structured, compile-time construct.
+**The Native class Way (New)**
+- Instead of relying on runtime table manipulation, native classes allow us to declare the entire structure of an object within a single, cohesive block. Instance fields, accessibility modifiers, initialization parameters, inheritance, and methods are defined formally. This shifts class definition from a dynamic, emulated runtime mechanism to a structured, compile-time construct.
 - Key Advantages of Native Classes:
-  - Standardized Syntax: By introducing dedicated keywords for class declarations, the feature establishes a uniform way to write object-oriented code. This reduces the variety of custom class implementations across different libraries and frameworks, making large codebases easier to read, maintain, and share.
-  - Encapsulation and Access Control: The introduction of access modifiers (such as public and private designations) provides formal boundaries for class interfaces. This prevents external scripts from modifying or accessing internal class states, which was previously difficult to enforce cleanly using standard tables.
-  - Performance and Cache Locality: Standard tables are dynamically sized, hashed structures, and resolving methods through metatables requires traversing index chains at runtime. Native classes allow the virtual machine to allocate instances with a fixed, predictable memory layout. This improves cache locality and enables the compiler to optimize property and method lookups.
-  - Direct Type-System Integration: Metatable-based classes are difficult for Lua's gradual type checker to analyze. Native classes resolve this by allowing the type checker to easily recognize and validate properties, method signatures, and constructor requirements out of the box, without requiring manual and fragile type-mapping boilerplate.
+  - **Standardized Syntax:** By introducing dedicated keywords for class declarations, the feature establishes a uniform way to write object-oriented code. This reduces the variety of custom class implementations across different libraries and frameworks, making large codebases easier to read, maintain, and share.
+  - **Encapsulation and Access Control:** The introduction of access modifiers (`public` and `private`) provides formal boundaries for class interfaces. This prevents external scripts from modifying or accessing internal class states, which was previously difficult to enforce cleanly using standard tables.
+  - **Performance and Cache Locality:** Standard tables are dynamically sized, hashed structures, and resolving methods through metatables requires traversing index chains at runtime. Native classes allow the virtual machine to allocate instances with a fixed, predictable memory layout. This improves cache locality and enables the compiler to optimize property and method lookups.
+  - **Direct Type-System Integration:** Metatable-based classes are difficult for Lua's gradual type checker to analyze. Native classes resolve this by allowing the type checker to easily recognize and validate properties, method signatures, and constructor requirements out of the box, without requiring manual and fragile type-mapping boilerplate.
 
 <pre class="language-sluab"><code class="language-sluab">-- example of class
 class Point
-    public x
-    public y
+    public x: number
+    public y: number
+
+    function __init(self, x: number, y: number)
+        self.x = x
+        self.y = y
+    end
 
     function length(self)
         return math.sqrt(self.x * self.x + self.y * self.y)
     end
 
     function __add(self, other: Point)
-        return Point { x = self.x + other.x, y = self.y + other.y }
+        return Point(self.x + other.x, self.y + other.y)
     end
 
     function __tostring(self)
         return `Point \{ x = {self.x}, y = {self.y} \}`
     end
+end
 
-    function new(x, y)
-        return Point { x = x, y = y }
+local p = Point(3, 4)
+print(`my point: {p}  length = {p:length()}`)</code></pre>
+
+#### Class Declarations & Scope
+Class definitions are a block construct, enclosed in **class** and **end**:
+- Classes can be declared at the top level or locally inside functions and blocks using **local class** (which also allows shadowing an existing class name within a local scope).
+- By default, classes are closed and cannot be inherited from. To allow a class to be extended, prefix it with **open** (`open class` or `local open class`).
+- Within a class block, two declarations are allowed: **fields** and **methods**.
+
+#### Fields & Visibility
+- Fields are introduced with the **public** or **private** keyword, and optionally accept Luau type annotations (e.g., `public x: number`). In the future, **const** may also be added.
+- Uninitialized fields default to `nil`.
+- **public** fields can be read and written from anywhere, including dynamically with bracket notation (`obj["x"]`). Reading or writing a nonexistent property throws an error.
+- **private** fields are only accessible from inside methods of the declaring class (whether on `self` or on another instance of that class). Attempting to access them from external code—or even from a subclass—raises an error.
+
+#### Methods (Instance & Static)
+- Methods are introduced with the **function** keyword. Both **public function** and **private function** are permitted (methods are public by default).
+- Methods defined on class objects can be accessed either via **Class.method()** or **instance:method()** syntax:
+  - If a method’s first argument is named **self**, it should be invoked with the **instance:method()** call syntax. This is not strictly required, but the compiler and optimizers may deoptimize code that doesn’t.
+  - If a method accepts no arguments or if its first argument is not named **self**, it should be invoked via the **Class.method()** syntax. This is the same as “static methods” from other languages.
+- **private** instance and static methods follow the same encapsulation rules as private fields and can only be called from within methods of the declaring class.
+
+#### Constructors & Instantiation (`__init`)
+To create a new instance of a class, we invoke the class as if it were a function:
+- **Custom constructor (`__init`):** Defining `function __init(self, ...)` lets you accept custom arguments when calling `ClassName(...)`. Any return value from `__init` is discarded during instantiation.
+- **Default table constructor:** If no `__init` is defined (and neither the class nor any ancestor defines `private` fields or `__init`), calling the class accepts a single table containing initial values for its public fields (e.g., `Point { x = 1, y = 2 }`). Any omitted fields default to `nil`.
+- **Classes with `private` fields:** Any class that declares `private` fields must define an `__init` constructor; the default table constructor cannot be used.
+- **Explicit calls:** You can explicitly call `instance:__init(...)` on an existing object to re-initialize it, or call `BaseClass.__init(self, ...)` from a subclass constructor.
+
+#### Inheritance (`open` and `extends`)
+Classes support single (and multi-level) inheritance using **open** and **extends**:
+- Mark a base class with **open class** so that other classes can extend it using `class Child extends Parent`.
+- Child classes inherit all **public** fields, instance methods, static methods, and metamethods from their ancestors.
+- Child classes can override methods (with virtual dispatch through `self:method()`) and call the parent implementation explicitly via `Parent.method(self, ...)`.
+- **Rules and restrictions:**
+  - **Constructors are not inherited:** If a base or ancestor class defines `__init` or has `private` fields, the child class must define its own `__init` (typically delegating to `Parent.__init(self, ...)`).
+  - **No public field overriding:** A child class cannot redeclare a `public` field that already exists in an ancestor class. (`private` fields with the same name in a parent and child are kept separate and do not collide.)
+  - **No comparison metamethod overriding:** Child classes cannot override `__eq`, `__lt`, or `__le`.
+
+<pre class="language-sluab"><code class="language-sluab">open class Animal
+    public species: string
+
+    function __init(self, species: string)
+        self.species = species
+    end
+
+    function speak(self)
+        return "..."
     end
 end
 
-local p = Point.new(3, 4)
-print(`my point: {p}  length = {p:length()}`)</code></pre>
+class Cat extends Animal
+    public name: string
 
-Class definitions are a block construct, enclosed in **class** and **end**:
-- They can only be written at the topmost scope.
-- Defining two classes with the same name in the same module is forbidden.
-- Within a class block, two declarations are allowed: Fields and methods.
-  - Fields are introduced with the new **public** keyword. In the future **private** and **const** keywords will be added.
-  - Methods are introduced with the function keyword. **public function** is also permitted.
+    function __init(self, name: string)
+        Animal.__init(self, "Felis catus")
+        self.name = name
+    end
 
-Methods defined on class objects can be accessed either via **Class.method()** or **instance:method()** syntax.
-- If a method’s first argument is named **self**, it should be invoked with the **instance:method()** call syntax. This is not strictly required, but the compiler and optimizers may deoptimize code that doesn’t.
-- If a method accepts no arguments or if its first argument is not named self, it should be invoked via the **Class.method()** syntax. This is the same as “static methods” from other languages.
+    function speak(self)
+        return `{self.name} says meow! ({Animal.speak(self)})`
+    end
+end
 
-To create a new instance of a class, we invoke it as if it were a function. It accepts one argument: A table that describes the initial values of all its properties.
-- If more customization is desired, static factory functions (frequently named new() or create()) are an easy, familiar way to accomplish this.
+local c = Cat("Whiskers")
+print(c:speak())            -- Output: Whiskers says meow! (...)
+print(class.isa(c, Animal)) -- Output: true</code></pre>
 
+#### Metamethods
 Classes can define the following metamethods. They all work just like they do on a metatable:
-- __unm, __add, __sub, __mul, __div, __idiv, __mod, __pow
-- __eq, __lt, __le
-- __concat, __tostring
-- __call, __iter
-- __len
+- `__unm`, `__add`, `__sub`, `__mul`, `__div`, `__idiv`, `__mod`, `__pow`
+- `__eq`, `__lt`, `__le`
+- `__concat`, `__tostring`
+- `__call`, `__iter`
+- `__len`
 
-SLua might also define **__tojson**.
+SLua might also define **`__tojson`**.
 
+#### New Datatypes: `"class"` and `"object"`
 There are two new datatypes: **"class"** and **"object"**:
 - The datatype **"class"** serves as a factory for instances of the class and as a namespace for any functions that are defined on the class.
   - They are always const and frozen.
-  - To construct an instance of a class, we call the class as though it were a function. It accepts a single argument: a table that contains initial values for all the fields.
 - The datatype **"object"** is the instance of the class, similar but not quite the same as a table.
-  - **pairs**, **ipairs** , **getmetatable**, and **setmetatable** do not work on class instances. They also cannot be iterated over with the generic **for** loop. (unless the class implements **__iter**)
-  - Reading or writing a nonexistent class property throws an error. This makes it easy to disambiguate between a nonexistent property and a property whose value is nil.
-  - Comparisons between instances is the same as with tables: If **__eq** is not defined, object comparisons use reference equality. **__eq** is only invoked if both operands are the same type.
+  - **pairs**, **ipairs**, **getmetatable**, and **setmetatable** do not work on class instances. They also cannot be iterated over with the generic **for** loop (unless the class implements **__iter**).
+  - Reading or writing a nonexistent class property throws an error. This makes it easy to disambiguate between a nonexistent property and a property whose value is `nil`.
+  - Comparisons between instances work like tables: if **__eq** is not defined, object comparisons use reference equality. **__eq** is only invoked when both operands share the same `__eq` implementation (including between a parent and child class that inherit the same `__eq`).
 
 <pre class="language-sluab"><code class="language-sluab">-- new datatypes "class" and "object"
 class Cls end
@@ -406,22 +463,29 @@ typeof(Cls) == "class"
 type(inst) == "object"
 typeof(inst) == "object"</code></pre>
 
-The **class** library  
+#### The `class` Library
 A new library for classes.
 
-- **`class.isinstance(o: object, C: class): boolean`**  
-Returns true if the object o is an instance of the class C.
-- **`class.classof(o: object): class`**  
-Returns the class of the object o.
+- **`class.isa(o: any, C: class): boolean`**  
+  Returns `true` if the object `o` is an instance of class `C` (or any subclass of `C`), and `false` otherwise.
+- **`class.classof(o: any): class?`**  
+  Returns the most specific class of the object `o`, or `nil` if `o` is not a class instance (including if `o` is a class object itself).
 
-Inheritance and generic classes might be added in the future.
+Generic classes and `const` fields might be added in the future.
 
-<pre class="language-sluab"><code class="language-sluab">-- example of a class
-class Spaceship
+<pre class="language-sluab"><code class="language-sluab">-- example combining constructors, private fields, and inheritance
+open class Spaceship
     -- Properties
-    public name
-    public fuel
-    public shieldsActive
+    public name: string
+    public shieldsActive: boolean
+    private _fuel: number
+
+    -- Constructor
+    function __init(self, name: string, fuel: number)
+        self.name = name
+        self._fuel = fuel
+        self.shieldsActive = false
+    end
 
     -- Methods
     function toggleShields(self)
@@ -430,29 +494,37 @@ class Spaceship
         print(`Shields for {self.name} are now {status}.`)
     end
 
-    function travel(self, distance)
+    function travel(self, distance: number)
         local fuelNeeded = distance * 0.5
-        if self.fuel >= fuelNeeded then
-            self.fuel -= fuelNeeded
-            print(`{self.name} traveled {distance} lightyears. Fuel remaining: {self.fuel}`)
+        if self._fuel >= fuelNeeded then
+            self._fuel -= fuelNeeded
+            print(`{self.name} traveled {distance} lightyears. Fuel remaining: {self._fuel}`)
         else
             print(`{self.name} lacks the fuel to travel {distance} lightyears!`)
         end
     end
+end
 
-    -- Constructor
-    function new(name, fuel)
-		return Spaceship { name = name, fuel = fuel, shieldsActive = false }
+class CargoShip extends Spaceship
+    public capacity: number
+
+    function __init(self, name: string, fuel: number, capacity: number)
+        Spaceship.__init(self, name, fuel)
+        self.capacity = capacity
     end
 end
 
--- Instantiation with the defined constructor
-local myShip = Spaceship.new("Galactica", 100)
+-- Instantiation with __init
+local myShip = Spaceship("Galactica", 100)
+local hauler = CargoShip("Nostromo", 150, 500)
 
 -- Calling methods on the instance
 myShip:toggleShields()      -- Output: Shields for Galactica are now ON.
 myShip:travel(40)           -- Output: Galactica traveled 40 lightyears. Fuel remaining: 80
-myShip:travel(200)          -- Output: Galactica lacks the fuel to travel 200 lightyears!</code></pre>
+myShip:travel(200)          -- Output: Galactica lacks the fuel to travel 200 lightyears!
+
+-- Inheritance check
+print(class.isa(hauler, Spaceship)) -- Output: true</code></pre>
 
 *Luau RFC: [Classes](https://rfcs.luau.org/syntax-classes.html)*
 
