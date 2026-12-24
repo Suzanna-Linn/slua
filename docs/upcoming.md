@@ -443,9 +443,9 @@ end
 local s = Set {}
 for k, v in s do
     print(k, v)
-end
+end</code></pre>
 
--- making objects sortable with __lt
+<pre class="language-sluab"><code class="language-sluab">-- making objects sortable with __lt
 class Entry
     public priority: number
     public name: string
