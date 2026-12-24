@@ -80,244 +80,6 @@ print(const) --> 1</code></pre>
 
 *Luau RFC: [Const Keyword](https://rfcs.luau.org/const-keyword.html)*
 
-### integer
-
-*status: implemented, in testing, not released.*
-
-The **integer** library introduces native support for the new 64-bit integer built-in type and provides a suite of dedicated functions to perform arithmetic, bitwise, and logical operations with them.
-
-Historically, Lua represented all numeric values using 64-bit double-precision floating-point numbers, which limits lossless integer representation to 53 bits. The integer library addresses this limitation, offering full 64-bit precision for complex calculations, low-level data processing, and large-value tracking.
-
-Why a Dedicated Library?
-
-To preserve the simplicity of the language and avoid the performance overhead of dynamic operator resolution, the integer type does not support standard arithmetic operators (with the exception of basic equality checks).  
-Using a library-driven design instead of operator overloading provides:
-- Explicit Signedness Control: Because a 64-bit sequence can be interpreted as either signed or unsigned, the library features separate functions for signed and unsigned operations. This design prevents ambiguity and ensures developers explicitly declare their intended mathematical interpretation.
-- Avoidance of Type Coercion: This approach helps maintain clear boundaries between the standard floating-point number type and the strict integer type, preventing accidental, performance-reducing coercions in math-heavy scripts.
-
-Implementing the native integer library brings several benefits to developers working on performance-critical or low-level systems:
-- Full 64-bit Precision: By supporting the full range of 64-bit integers, the library allows for precise calculations involving values larger than 2^53.
-- Native Execution Performance: Utilizing a native value type rather than emulating 64-bit arithmetic through complex user-space alternatives improves execution speed. The underlying engine can translate these operations directly to native instructions.
-- Low-Level Buffer and Binary Integration: The library integrates directly with buffer utilities, facilitating efficient binary data parsing, custom serialization, and native format handling.
-- Rich Utility Set: It includes built-in functions designed for low-level diagnostics and manipulations, such as counting leading or trailing zeros, byte-swapping (for endianness conversion), and precise division behaviors.
-
-A character `i` may be specified at the end of numeric literals to signify a 64-bit integer literal. 64-bit integer literals support separators, hexadecimal, and binary values:
-<pre class="language-sluab"><code class="language-sluab">--creating integers
-local a = 123i
-local b = 1_000i
-local c = 0xABABi
-local d = 0b1000_1000i</code></pre>
-
-Binary and hexadecimal literals can specify the full value including the sign bit:
-<pre class="language-sluab"><code class="language-sluab">--creating integers
-local e = 0xFFFF_FFFF_FFFF_FFFFi -- -1i
-local f = 0b11111111_11111111_11111111_11111111_11111111_11111111_11111111_11111111i -- -1i</code></pre>
-
-Integer values have a built-in equality comparison, but do not have any other operators or metamethods defined.
-<pre class="language-sluab"><code class="language-sluab">--equality operators are the only operators available
-local myInt = 42i
-print(myInt == 100i)  -- > false
-print(myInt ~= 100i)  -- > true</code></pre>
-
-Negative integer literals are only allowed when unary - is applied to the literal directly:
-<pre class="language-sluab"><code class="language-sluab">--negative integer literals
-local g = -123i
-local h = -0b1000i</code></pre>
-
-Integers are never automatically converted to numbers or strings, and vice-versa. Passing an integer to a function expecting a number (or string) will result in a type error.
-
-**Conversion and Creation**  
-Functions for converting other types to and from the `integer` type.
-
-- **`integer.create(n: number): integer?`**  
-  Converts a double-precision number to an `integer`. Returns `nil` if the number cannot be represented exactly (e.g., if it has a fractional part, is out of range, or is `NaN`).
-- **`integer.fromstring(str: string, base: number?): integer?`**  
-  Converts a string representation of an integer into an `integer` value. Accepts an optional base from 2 to 36.
-- **`integer.tonumber(n: integer): number`**  
-  Converts an `integer` to a double-precision number (precision loss can occur).
-
-**Signed Arithmetic**  
-Basic mathematical operations using signed integer arithmetic.
-
-- **`integer.neg(a: integer): integer`**  
-  Negates the value (two's complement wrap-around on overflow).
-- **`integer.add(a: integer, b: integer): integer`**  
-  Adds `a` and `b`.
-- **`integer.sub(a: integer, b: integer): integer`**  
-  Subtracts `b` from `a`.
-- **`integer.mul(a: integer, b: integer): integer`**  
-  Multiplies `a` and `b`.
-- **`integer.div(a: integer, b: integer): integer`**  
-  Performs signed truncated division of `a` by `b`. Errors on division by zero or division of $-2^{63}$ by $-1$.
-- **`integer.rem(a: integer, b: integer): integer`**  
-  Computes the remainder of the signed truncated division of `a` by `b`. Errors on division by zero.
-- **`integer.idiv(a: integer, b: integer): integer`**  
-  Performs signed floored division of `a` by `b`. Errors on division by zero or division of $-2^{63}$ by $-1$.
-- **`integer.mod(a: integer, b: integer): integer`**  
-  Performs signed floored modulus division of `a` by `b`. Errors on division by zero.
-
-**Unsigned Arithmetic**  
-Mathematical operations that treat the inputs as unsigned integers.
-
-- **`integer.udiv(a: integer, b: integer): integer`**  
-  Performs unsigned division of `a` by `b`. Errors on division by zero.
-- **`integer.urem(a: integer, b: integer): integer`**  
-  Computes the remainder of the unsigned division of `a` by `b`. Errors on division by zero.
-
-**Signed Comparisons**  
-Relational operators using signed comparison.
-
-- **`integer.lt(a: integer, b: integer): boolean`**  
-  Performs a signed less-than (`<`) comparison.
-- **`integer.le(a: integer, b: integer): boolean`**  
-  Performs a signed less-than-or-equal (`<=`) comparison.
-- **`integer.gt(a: integer, b: integer): boolean`**  
-  Performs a signed greater-than (`>`) comparison.
-- **`integer.ge(a: integer, b: integer): boolean`**  
-  Performs a signed greater-than-or-equal (`>=`) comparison.
-
-**Unsigned Comparisons**  
-Relational operators treating the inputs as unsigned integers.
-
-- **`integer.ult(a: integer, b: integer): boolean`**  
-  Performs an unsigned less-than (`<`) comparison.
-- **`integer.ule(a: integer, b: integer): boolean`**  
-  Performs an unsigned less-than-or-equal (`<=`) comparison.
-- **`integer.ugt(a: integer, b: integer): boolean`**  
-  Performs an unsigned greater-than (`>`) comparison.
-- **`integer.uge(a: integer, b: integer): boolean`**  
-  Performs an unsigned greater-than-or-equal (`>=`) comparison.
-
-**Bitwise Logical Operations**  
-Boolean logic operations executed at the bit level.
-
-- **`integer.bnot(a: integer): integer`**  
-  Returns the bitwise negation (NOT) of the integer.
-- **`integer.band(...integer): integer`**  
-  Performs a bitwise AND of all arguments. Returns `-1i` if there are no arguments.
-- **`integer.bor(...integer): integer`**  
-  Performs a bitwise OR of all arguments. Returns `0i` if there are no arguments.
-- **`integer.bxor(...integer): integer`**  
-  Performs a bitwise XOR (exclusive OR) of all arguments. Returns `0i` if there are no arguments.
-- **`integer.btest(...integer): boolean`**  
-  Performs a bitwise AND of all arguments and returns `true` if the result is not zero. Returns `true` if there are no arguments.
-
-**Bitwise Shifts and Rotations**  
-Functions for shifting and rotating bits.
-
-- **`integer.lshift(n: integer, i: integer): integer`**  
-  Shifts `n` to the left by `i` bits (performs a right shift if `i` is negative). Returns `0` if `i` is outside of `[-63..63]`.
-- **`integer.rshift(n: integer, i: integer): integer`**  
-  Shifts `n` to the right by `i` bits (performs a left shift if `i` is negative). Returns `0` if `i` is outside of `[-63..63]`.
-- **`integer.arshift(n: integer, i: integer): integer`**  
-  Performs an arithmetic right shift on `n` by `i` bits (performs a left shift if `i` is negative), propagating the sign bit.
-- **`integer.lrotate(n: integer, i: integer): integer`**  
-  Rotates `n` to the left by `i` bits (interpreting `i` modulo 64).
-- **`integer.rrotate(n: integer, i: integer): integer`**  
-  Rotates `n` to the right by `i` bits (interpreting `i` modulo 64).
-
-**Bit Manipulation and Inspection**  
-Functions to inspect, extract, or swap specific bits within an integer.
-
-- **`integer.extract(n: integer, f: integer, w: integer?): integer`**  
-  Extracts bits from `n` starting at index `f` (0-indexed) with a width of `w` (defaults to 1).
-- **`integer.replace(n: integer, r: integer, f: integer, w: integer?): integer`**  
-  Replaces bits of `n` at position `f` with a width of `w` (defaults to 1) using the least significant bits of `r`.
-- **`integer.countrz(n: integer): integer`**  
-  Returns the number of trailing (right-most) consecutive zero bits. Returns 64 if `n` is zero.
-- **`integer.countlz(n: integer): integer`**  
-  Returns the number of leading (left-most) consecutive zero bits. Returns 64 if `n` is zero.
-- **`integer.bswap(n: integer): integer`**  
-  Swaps the byte order of `n`.
-
-**Range and Limit Operations**  
-Helper functions to clamp values or find extremes.
-
-- **`integer.min(a: integer, ...integer): integer`**  
-  Returns the smallest of the integer arguments.
-- **`integer.max(a: integer, ...integer): integer`**  
-  Returns the largest of the integer arguments.
-- **`integer.clamp(a: integer, min: integer, max: integer): integer`**  
-  Clamps the value `a` to the range `[min, max]`. Errors if `min > max`.
-
-**Constants**  
-- **`integer.maxsigned: integer`**  
-  Integer value representing 2^63-1 (9_223_372_036_854_775_807i)
-- **`integer.minsigned: integer`**  
-  Integer value representing -2^63 (-9_223_372_036_854_775_808i)
-
-**Buffer library**  
-Functions added to the buffer library to work with integers.
-
-- **`buffer.readinteger(b: buffer, offset: number): integer`**  
-Reads a 64-bit integer from the buffer at the specified byte offset.
-- **`buffer.writeinteger(b: buffer, offset: number, value: integer): ()`**  
-Writes a 64-bit integer into the buffer at the specified byte offset.
-
-**Changes in existing functions**  
-- **`tostring`**  
-  converts an integer to a string representation in signed form with no ‘i’ suffix.
-- **`rawequal`**  
-  compares integers for equality.
-- **`type`**  and **`typeof`**  
-  return “integer” for an integer value.
-- **`string.format`**  
-  supports integer arguments.
-
-<pre class="language-sluab"><code class="language-sluab">-- examples with integer
-
--- Defining 64-bit integer literals using the 'i' suffix
-local a = 922337203685477580i    -- Signed 64-bit integer
-local b = 0xFFFF_FFFF_FFFF_FFFFi -- -1i in hexadecimal representation
-local mask = 0b0000_1111i        -- Binary format with digit separators
-
--- Parsing and converting safely
--- integer.create converts a 'number' to 'integer'. 
--- It returns nil if the conversion isn't exact (e.g., fractional, NaN, or out of range).
-local num_val = 42.0
-local from_num = integer.create(num_val) 
-
--- integer.fromstring parses strings (with optional bases between 2 and 36)
-local parsed_int = integer.fromstring("123456789012345", 10)
-
--- Arithmetic operations (Since direct '+' or '*' operators are not supported)
--- We must ensure the arguments are strictly 'integer' types.
-if from_num and parsed_int then
-    -- Addition
-    local sum = integer.add(from_num, parsed_int)
-    
-    -- Multiplication
-    local product = integer.mul(sum, 2i)
-    
-    -- Truncated signed division
-    local quotient = integer.div(product, 3i)
-    
-    -- Remainder of truncated division
-    local remainder = integer.rem(product, 3i)
-
-    print(string.format("Quotient: %d, Remainder: %d", quotient, remainder))
-end
-
--- Unsigned division helpers (prefixed with 'u')
-local large_val = 0xFFFFFFFFFFFFFFFFi -- Interpreted as unsigned max
-local half_unsigned = integer.udiv(large_val, 2i)
-
--- Bitwise Operations
-local bit_val = 1i
--- Left shift (Note: the shift amount must also be an 'integer' type)
-local shifted = integer.lshift(bit_val, 4i) -- Represents 16i
-local bitwise_and = integer.band(shifted, mask) -- 16i AND 15i -> 0i
-
--- Constants
-local max_val = integer.maxsigned -- 2^63 - 1
-local min_val = integer.minsigned -- -2^63</code></pre>
-
-*Luau RFC: [64-bit Integer Type](https://rfcs.luau.org/type-long-integer.html)*
-
-Here is the updated documentation using the new structure and keeping your exact style and `<pre class="language-sluab">` formatting:
-
----
-
 ### class
 
 *status: implemented, in testing, not released.*
@@ -326,7 +88,7 @@ The native **class** feature is a built-in language construct designed to define
 
 It introduces dedicated contextual keywords (such as `class`, `open`, `extends`, and visibility modifiers like `public` and `private`) to natively declare constructor behaviors, instance fields, inheritance, and methods.
 
-#### Comparing: Metatable-Based OOP vs. Native Classes
+##### Comparing: Metatable-Based OOP vs. Native Classes
 
 **The Metatable Way (Traditional)**
 - Traditionally, Lua emulates object-oriented programming (OOP) using prototype-based patterns via standard tables and metatables. An instance is created by assigning a table a metatable whose fallback metamethod points to a prototype table containing the class's methods.
@@ -369,33 +131,85 @@ end
 local p = Point(3, 4)
 print(`my point: {p}  length = {p:length()}`)</code></pre>
 
-#### Class Declarations & Scope
+##### Class Declarations & Scope
 Class definitions are a block construct, enclosed in **class** and **end**:
 - Classes can be declared at the top level or locally inside functions and blocks using **local class** (which also allows shadowing an existing class name within a local scope).
 - By default, classes are closed and cannot be inherited from. To allow a class to be extended, prefix it with **open** (`open class` or `local open class`).
 - Within a class block, two declarations are allowed: **fields** and **methods**.
 
-#### Fields & Visibility
+##### Fields & Visibility
 - Fields are introduced with the **public** or **private** keyword, and optionally accept Luau type annotations (e.g., `public x: number`). In the future, **const** may also be added.
 - Uninitialized fields default to `nil`.
 - **public** fields can be read and written from anywhere, including dynamically with bracket notation (`obj["x"]`). Reading or writing a nonexistent property throws an error.
 - **private** fields are only accessible from inside methods of the declaring class (whether on `self` or on another instance of that class). Attempting to access them from external code—or even from a subclass—raises an error.
 
-#### Methods (Instance & Static)
+<pre class="language-sluab"><code class="language-sluab">-- private fields are accessible across instances of the declaring class
+class Money
+    private _cents: number
+
+    function __init(self, cents: number)
+        self._cents = cents
+    end
+
+    function __eq(self, other)
+        return self._cents == other._cents
+    end
+
+    function plus(self, other)
+        return Money(self._cents + other._cents)
+    end
+
+    function cents(self)
+        return self._cents
+    end
+end
+
+print(Money(150):plus(Money(25)):cents()) -- Output: 175
+print(Money(100) == Money(100))         -- Output: true</code></pre>
+
+##### Methods (Instance & Static)
 - Methods are introduced with the **function** keyword. Both **public function** and **private function** are permitted (methods are public by default).
 - Methods defined on class objects can be accessed either via **Class.method()** or **instance:method()** syntax:
   - If a method’s first argument is named **self**, it should be invoked with the **instance:method()** call syntax. This is not strictly required, but the compiler and optimizers may deoptimize code that doesn’t.
   - If a method accepts no arguments or if its first argument is not named **self**, it should be invoked via the **Class.method()** syntax. This is the same as “static methods” from other languages.
 - **private** instance and static methods follow the same encapsulation rules as private fields and can only be called from within methods of the declaring class.
 
-#### Constructors & Instantiation (`__init`)
+##### Constructors & Instantiation (`__init`)
 To create a new instance of a class, we invoke the class as if it were a function:
 - **Custom constructor (`__init`):** Defining `function __init(self, ...)` lets you accept custom arguments when calling `ClassName(...)`. Any return value from `__init` is discarded during instantiation.
 - **Default table constructor:** If no `__init` is defined (and neither the class nor any ancestor defines `private` fields or `__init`), calling the class accepts a single table containing initial values for its public fields (e.g., `Point { x = 1, y = 2 }`). Any omitted fields default to `nil`.
 - **Classes with `private` fields:** Any class that declares `private` fields must define an `__init` constructor; the default table constructor cannot be used.
 - **Explicit calls:** You can explicitly call `instance:__init(...)` on an existing object to re-initialize it, or call `BaseClass.__init(self, ...)` from a subclass constructor.
 
-#### Inheritance (`open` and `extends`)
+<pre class="language-sluab"><code class="language-sluab">-- default table constructor (partial fields + bracket access)
+class Box
+    public item
+    public count
+end
+
+local b = Box { item = "gold coin" } -- count defaults to nil
+print(b.item, b.count)               -- Output: gold coin  nil
+
+b["count"] = 3                       -- dynamic access with brackets
+print(b["item"], b.count)            -- Output: gold coin  3</code></pre>
+
+<pre class="language-sluab"><code class="language-sluab">-- custom constructor with varargs
+class Variadic
+    public sum: number
+
+    function __init(self, ...)
+        local s = 0
+        for _, v in {...} do
+            s += v
+        end
+        self.sum = s
+    end
+end
+
+local v = Variadic(1, 2, 3, 5)
+print(v.sum) -- Output: 11</code></pre>
+
+##### Inheritance (`open` and `extends`)
 Classes support single (and multi-level) inheritance using **open** and **extends**:
 - Mark a base class with **open class** so that other classes can extend it using `class Child extends Parent`.
 - Child classes inherit all **public** fields, instance methods, static methods, and metamethods from their ancestors.
@@ -405,7 +219,8 @@ Classes support single (and multi-level) inheritance using **open** and **extend
   - **No public field overriding:** A child class cannot redeclare a `public` field that already exists in an ancestor class. (`private` fields with the same name in a parent and child are kept separate and do not collide.)
   - **No comparison metamethod overriding:** Child classes cannot override `__eq`, `__lt`, or `__le`.
 
-<pre class="language-sluab"><code class="language-sluab">open class Animal
+<pre class="language-sluab"><code class="language-sluab">-- constructor delegation and calling parent methods
+open class Animal
     public species: string
 
     function __init(self, species: string)
@@ -431,10 +246,34 @@ class Cat extends Animal
 end
 
 local c = Cat("Whiskers")
-print(c:speak())            -- Output: Whiskers says meow! (...)
-print(class.isa(c, Animal)) -- Output: true</code></pre>
+print(c:speak()) -- Output: Whiskers says meow! (...)</code></pre>
 
-#### Metamethods
+<pre class="language-sluab"><code class="language-sluab">-- virtual dispatch via self
+open class Shape
+    public sides: number
+
+    function perimeter(self)
+        return self.sides * self:sideLength()
+    end
+
+    function sideLength(self)
+        return 1
+    end
+end
+
+class RegularPolygon extends Shape
+    public length: number
+
+    function sideLength(self)
+        return self.length
+    end
+end
+
+local rp = RegularPolygon { sides = 6, length = 5 }
+-- perimeter() is inherited from Shape, but calls RegularPolygon's sideLength()
+print(rp:perimeter()) -- Output: 30</code></pre>
+
+##### Metamethods
 Classes can define the following metamethods. They all work just like they do on a metatable:
 - `__unm`, `__add`, `__sub`, `__mul`, `__div`, `__idiv`, `__mod`, `__pow`
 - `__eq`, `__lt`, `__le`
@@ -444,7 +283,36 @@ Classes can define the following metamethods. They all work just like they do on
 
 SLua might also define **`__tojson`**.
 
-#### New Datatypes: `"class"` and `"object"`
+<pre class="language-sluab"><code class="language-sluab">-- making an object iterable with __iter
+class Set
+    function __iter(self)
+        return next, {1, 2, 3, 4}
+    end
+end
+
+local s = Set {}
+for k, v in s do
+    print(k, v)
+end
+
+-- making objects sortable with __lt
+class Entry
+    public priority: number
+    public name: string
+
+    function __lt(self, other)
+        return self.priority < other.priority
+    end
+end
+
+local entries = {
+    Entry { priority = 2, name = "Second" },
+    Entry { priority = 1, name = "First" },
+}
+table.sort(entries)
+print(entries[1].name, entries[2].name) -- Output: First  Second</code></pre>
+
+##### New Datatypes: `"class"` and `"object"`
 There are two new datatypes: **"class"** and **"object"**:
 - The datatype **"class"** serves as a factory for instances of the class and as a namespace for any functions that are defined on the class.
   - They are always const and frozen.
@@ -463,13 +331,24 @@ typeof(Cls) == "class"
 type(inst) == "object"
 typeof(inst) == "object"</code></pre>
 
-#### The `class` Library
+##### The `class` Library
 A new library for classes.
 
 - **`class.isa(o: any, C: class): boolean`**  
   Returns `true` if the object `o` is an instance of class `C` (or any subclass of `C`), and `false` otherwise.
 - **`class.classof(o: any): class?`**  
   Returns the most specific class of the object `o`, or `nil` if `o` is not a class instance (including if `o` is a class object itself).
+
+<pre class="language-sluab"><code class="language-sluab">local c = Cat("Whiskers")
+
+print(class.classof(c) == Cat) -- Output: true (most specific class)
+print(class.isa(c, Cat))       -- Output: true
+print(class.isa(c, Animal))    -- Output: true
+
+-- Non-instances (including class objects themselves) return nil / false
+print(class.classof(Cat))      -- Output: nil
+print(class.classof({}))       -- Output: nil
+print(class.isa({}, Cat))      -- Output: false</code></pre>
 
 Generic classes and `const` fields might be added in the future.
 
@@ -526,7 +405,7 @@ myShip:travel(200)          -- Output: Galactica lacks the fuel to travel 200 li
 -- Inheritance check
 print(class.isa(hauler, Spaceship)) -- Output: true</code></pre>
 
-*Luau RFC: [Classes](https://rfcs.luau.org/syntax-classes.html)*
+*Luau RFC: [Classes](https://rfcs.luau.org/syntax-classes.html)* (this was the initial idea, it hasn't been updated since then)
 
 ### export
 
