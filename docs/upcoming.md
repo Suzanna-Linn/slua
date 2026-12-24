@@ -162,7 +162,7 @@ coroutine.close(parent)  -- Output: Child cleaned up</code></pre>
 
 *Luau RFC: [coroutine.finally](https://rfcs.luau.org/function-coroutine-finally.html)*
 
-### buffer library writevector / readvector
+### buffer library vectors
 
 *status in Luau: released, we can use it in Luau, coming in the next SLua release.*
 
@@ -171,16 +171,20 @@ The **`buffer.readvectorf32*`** and **`buffer.writevectorf32*`** functions let y
 Instead of manually calling `buffer.readf32` or `buffer.writef32` multiple times for each component, you can pack and unpack 2D or 3D vectors directly—making binary serialization of positions, velocities, and coordinates faster and cleaner.
 
 ##### Functions & Byte Sizes
-- **`buffer.readvectorf32x2(b: buffer, offset: number): vector`**  
-  Reads **8 bytes** (two `f32` values) at `offset` into `x` and `y`, setting `z` to `0`.
-- **`buffer.readvectorf32x3(b: buffer, offset: number): vector`**  
-  Reads **12 bytes** (three `f32` values) at `offset` into `x`, `y`, and `z`.
-- **`buffer.writevectorf32x2(b: buffer, offset: number, value: vector): ()`**  
-  Writes **8 bytes** (`value.x` and `value.y` as `f32`) starting at `offset` (ignoring `value.z`).
-- **`buffer.writevectorf32x3(b: buffer, offset: number, value: vector): ()`**  
-  Writes **12 bytes** (`value.x`, `value.y`, and `value.z` as `f32`) starting at `offset`.
 
-*(Note: `buffer.readvectorf32x4` and `buffer.writevectorf32x4` — **16 bytes** — also exist when the Luau VM is configured for 4-component vectors, not in SLua)*
+`buffer.readvectorf32x2(b: buffer, offset: number): vector`  
+Reads 8 bytes (two `f32` values) at `offset` into `x` and `y`, setting `z` to `0`.
+
+`buffer.readvectorf32x3(b: buffer, offset: number): vector`  
+Reads 12 bytes (three `f32` values) at `offset` into `x`, `y`, and `z`.
+
+`buffer.writevectorf32x2(b: buffer, offset: number, value: vector): ()`  
+Writes 8 bytes (`value.x` and `value.y` as `f32`) starting at `offset` (ignoring `value.z`).
+
+`buffer.writevectorf32x3(b: buffer, offset: number, value: vector): ()`  
+Writes 12 bytes (`value.x`, `value.y`, and `value.z` as `f32`) starting at `offset`.
+
+*Note: `buffer.readvectorf32x4` and `buffer.writevectorf32x4` (16 bytes) also exist when the Luau VM is configured for 4-component vectors, not in SLua*
 
 ##### Key Rules
 - **Contiguous little-endian `f32` layout:** Writing a vector is identical to writing consecutive `f32` values (`offset`, `offset + 4`, `offset + 8`, ...), so these functions are fully interoperable with `buffer.readf32` and `buffer.writef32`.
