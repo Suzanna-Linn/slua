@@ -80,6 +80,21 @@ print(const) --> 1</code></pre>
 
 *Luau RFC: [Const Keyword](https://rfcs.luau.org/const-keyword.html)*
 
+### math library constants
+
+*status: released, we can use it in Luau.*
+
+New constants added to the math library:
+
+<pre class="language-slua"><code class="language-sluab">-- new constants
+print(math.nan)	   -- > nan                      -- 0/0
+print(math.e)      -- > 2.71828182845904523536	 -- math.exp(1)
+print(math.phi)	   -- > 1.61803398874989484820	 -- the golden ratio
+print(math.sqrt2)  -- > 1.41421356237309504880	 -- math.sqrt(2)
+print(math.tau)	   -- > 6.28318530717958647692	 -- 2 * math.pi</code></pre>
+
+*Luau RFC: [Math constants](https://rfcs.luau.org/math-constants.html)*
+
 ### class
 
 *status: implemented, in testing, not released.*
@@ -444,18 +459,3 @@ Advantages of **export** compared to **return**
 - Performance Optimizations: immutability unlocks cross-module inlining and constant folding.
 
 *Luau RFC: [Export by Value](https://rfcs.luau.org/export-keyword.html)*
-
-### math library constants
-
-*status: released, we can use it in Luau.*
-
-New constants added to the math library:
-
-<pre class="language-slua"><code class="language-sluab">-- new constants
-print(math.nan)	   -- > nan                      -- 0/0
-print(math.e)      -- > 2.71828182845904523536	 -- math.exp(1)
-print(math.phi)	   -- > 1.61803398874989484820	 -- the golden ratio
-print(math.sqrt2)  -- > 1.41421356237309504880	 -- math.sqrt(2)
-print(math.tau)	   -- > 6.28318530717958647692	 -- 2 * math.pi</code></pre>
-
-*Luau RFC: [Math constants](https://rfcs.luau.org/math-constants.html)*
