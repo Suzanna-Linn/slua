@@ -53,15 +53,15 @@ A key aspect of the const keyword is the distinction between binding immutabilit
 
 -- constant tables can be modified
 const tab = { count = 0 }
-t.count += 1 -- ok (modifying the table)
--- t = {}    -- error (reassigning the constant)
+tab.count += 1 -- ok (modifying the table)
+-- tab = {}    -- error (reassigning the constant)
 
 -- we need to freeze the table for full immutability
-const t = table.freeze({
+const tabFrozen = table.freeze({
 	count = 0,
 })
--- t.count += 1 -- error (modifying a frozen table)
--- t = {}       -- error (reassigning the constant)</code></pre>
+-- tabFrozen.count += 1 -- error (modifying a frozen table)
+-- tabFrozen = {}       -- error (reassigning the constant)</code></pre>
 
 Constant support standard scoping and shadowing rules, meaning a constant can still be shadowed by a new declaration in a nested or subsequent scope:
 <pre class="language-sluab"><code class="language-sluab">-- shadowing constants
