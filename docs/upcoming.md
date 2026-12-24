@@ -162,6 +162,64 @@ coroutine.close(parent)  -- Output: Child cleaned up</code></pre>
 
 *Luau RFC: [coroutine.finally](https://rfcs.luau.org/function-coroutine-finally.html)*
 
+### buffer library writevector / readvector
+
+*status in Luau: released, we can use it in Luau, coming in the next SLua release.*
+
+The **`buffer.readvectorf32*`** and **`buffer.writevectorf32*`** functions let you read and write `vector` values directly from a `buffer` as contiguous 32-bit floating-point (`f32`) numbers in a single call.
+
+Instead of manually calling `buffer.readf32` or `buffer.writef32` multiple times for each component, you can pack and unpack 2D or 3D vectors directly—making binary serialization of positions, velocities, and coordinates faster and cleaner.
+
+##### Functions & Byte Sizes
+- **`buffer.readvectorf32x2(b: buffer, offset: number): vector`**  
+  Reads **8 bytes** (two `f32` values) at `offset` into `x` and `y`, setting `z` to `0`.
+- **`buffer.readvectorf32x3(b: buffer, offset: number): vector`**  
+  Reads **12 bytes** (three `f32` values) at `offset` into `x`, `y`, and `z`.
+- **`buffer.writevectorf32x2(b: buffer, offset: number, value: vector): ()`**  
+  Writes **8 bytes** (`value.x` and `value.y` as `f32`) starting at `offset` (ignoring `value.z`).
+- **`buffer.writevectorf32x3(b: buffer, offset: number, value: vector): ()`**  
+  Writes **12 bytes** (`value.x`, `value.y`, and `value.z` as `f32`) starting at `offset`.
+
+*(Note: `buffer.readvectorf32x4` and `buffer.writevectorf32x4` — **16 bytes** — also exist when the Luau VM is configured for 4-component vectors, not in SLua)*
+
+##### Key Rules
+- **Contiguous little-endian `f32` layout:** Writing a vector is identical to writing consecutive `f32` values (`offset`, `offset + 4`, `offset + 8`, ...), so these functions are fully interoperable with `buffer.readf32` and `buffer.writef32`.
+- **0-based offsets & bounds checking:** Just like other `buffer` functions, `offset` is 0-based, and reading or writing past the end of the buffer throws `"buffer access out of bounds"`.
+
+<pre class="language-sluab"><code class="language-sluab">-- reading and writing 2D/3D vectors and interoperating with readf32
+local b = buffer.create(20) -- 8 bytes (x2) + 12 bytes (x3)
+
+-- Write a 2D vector (8 bytes: offsets 0..7)
+buffer.writevectorf32x2(b, 0, vector.create(1.5, -2.25, 99))
+local v2 = buffer.readvectorf32x2(b, 0)
+print(v2.x, v2.y, v2.z) -- Output: 1.5  -2.25  0 (z is zeroed)
+
+-- Write a 3D vector (12 bytes: offsets 8..19)
+buffer.writevectorf32x3(b, 8, vector.create(3, 4, 5))
+local v3 = buffer.readvectorf32x3(b, 8)
+print(v3.x, v3.y, v3.z) -- Output: 3  4  5
+
+-- Equivalent to reading contiguous f32 values
+print(buffer.readf32(b, 8), buffer.readf32(b, 12), buffer.readf32(b, 16)) -- Output: 3  4  5</code></pre>
+
+<pre class="language-sluab"><code class="language-sluab">-- packing an array of 3D vectors tightly into a buffer
+local STRIDE = 12 -- 3 components * 4 bytes per f32
+local points = {
+    vector.create(10, 20, 30),
+    vector.create(-5, 0, 12.5),
+    vector.create(1.25, 2.5, 3.75),
+}
+
+local buf = buffer.create(#points * STRIDE)
+
+for i, pos in points do
+    buffer.writevectorf32x3(buf, (i - 1) * STRIDE, pos)
+end
+
+-- Read the second vector back
+local second = buffer.readvectorf32x3(buf, 1 * STRIDE)
+print(second.x, second.y, second.z) -- Output: -5  0  12.5</code></pre>
+
 ### class
 
 *status in Luau: implemented, in testing, not released.*
