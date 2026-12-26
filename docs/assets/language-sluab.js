@@ -35,12 +35,25 @@ Prism.languages.sluab = {
         pattern: /\bexport(?=\s+(?:local|const|function|class)\b)/,
         alias: 'keyword'
     },
+    'open': {
+        pattern: /\bopen(?=\s+class\b)/,
+        alias: 'keyword'
+    },
+    'extends': {
+        pattern: /(\bclass\s+[a-zA-Z_]\w*\s+)extends(?=\s|\()/,
+        lookbehind: true,
+        alias: 'keyword'
+    },
     'class': {
         pattern: /\bclass(?=\s+[a-zA-Z_]\w*)/,
         alias: 'keyword'
     },
     'public': {
         pattern: /\bpublic(?=\s+(?:function\b|[a-zA-Z_]\w*))/,
+        alias: 'keyword'
+    },
+    'private': {
+        pattern: /\bprivate(?=\s+(?:function\b|[a-zA-Z_]\w*))/,
         alias: 'keyword'
     },
     'const': {
@@ -97,7 +110,7 @@ Prism.languages.sluab = {
         alias: 'builtin'
     },
     'builtin-class': {
-        pattern: /\bclass\.(?:classof|isinstance)\b(?=\s*(?:[({]))/,
+        pattern: /\bclass\.(?:classof|isa)\b(?=\s*(?:[({]))/,
         alias: 'builtin'
     },
     'builtin-vector': {
@@ -166,7 +179,7 @@ Prism.languages.sluab = {
         alias: 'builtin'
     },
     'builtin-metamethods': {
-        pattern: /\b__(?:add|call|concat|div|eq|idiv|index|iter|len|le|lt|metatable|mode|mod|mul|newindex|pow|sub|tostring|unm|jsonhint|tojson)\b/,
+        pattern: /\b__(?:add|call|concat|div|eq|idiv|index|iter|len|le|lt|metatable|mode|mod|mul|newindex|pow|sub|tostring|unm|jsonhint|tojson|init)\b/,
         alias: 'builtin'
     },
     'function': /(?!\d)\w+(?=\s*(?:[({]))/,
