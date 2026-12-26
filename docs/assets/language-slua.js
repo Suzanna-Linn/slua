@@ -34,12 +34,25 @@ Prism.languages.slua = {
         pattern: /\bexport(?=\s+(?:local|const|function|class)\b)/,
         alias: 'keyword'
     },
+    'open': {
+        pattern: /\bopen(?=\s+class\b)/,
+        alias: 'keyword'
+    },
+    'extends': {
+        pattern: /(\bclass\s+[a-zA-Z_]\w*\s+)extends(?=\s|\()/,
+        lookbehind: true,
+        alias: 'keyword'
+    },
     'class': {
         pattern: /\bclass(?=\s+[a-zA-Z_]\w*)/,
         alias: 'keyword'
     },
     'public': {
         pattern: /\bpublic(?=\s+(?:function\b|[a-zA-Z_]\w*))/,
+        alias: 'keyword'
+    },
+    'private': {
+        pattern: /\bprivate(?=\s+(?:function\b|[a-zA-Z_]\w*))/,
         alias: 'keyword'
     },
     'const': {
@@ -96,7 +109,7 @@ Prism.languages.slua = {
         alias: 'builtin'
     },
     'builtin-class': {
-        pattern: /\bclass\.(?:classof|isinstance)\b(?=\s*(?:[({]))/,
+        pattern: /\bclass\.(?:classof|isa)\b(?=\s*(?:[({]))/,
         alias: 'builtin'
     },
     'builtin-vector': {
@@ -165,7 +178,7 @@ Prism.languages.slua = {
         alias: 'builtin'
     },
     'builtin-metamethods': {
-        pattern: /\b__(?:add|call|concat|div|eq|idiv|index|iter|len|le|lt|metatable|mode|mod|mul|newindex|pow|sub|tostring|unm|jsonhint|tojson)\b/,
+        pattern: /\b__(?:add|call|concat|div|eq|idiv|index|init|iter|jsonhint|len|le|lt|metatable|mode|mod|mul|newindex|pow|sub|tojson|tostring|unm)\b/,
         alias: 'builtin'
     },
     'function': /(?!\d)\w+(?=\s*(?:[({]))/,
@@ -181,7 +194,7 @@ Prism.languages.slua = {
     ],
     'punctuation': /[\[\](){},;]|\.+|:+/
 };
-Prism.languages.insertBefore('sluab', 'string', {
+Prism.languages.insertBefore('slua', 'string', {
     'template-string': {
         pattern: /`[^\\`{\r\n}]*(?:(?:\\.|{(?:[^{}]|\{(?:[^{}]|\{[^}]*\})*\})+})[^\\`{\r\n}]*)*`/,
         greedy: true,
@@ -197,7 +210,7 @@ Prism.languages.insertBefore('sluab', 'string', {
                         pattern: /^\{|\}$/,
                         alias: 'punctuation'
                     },
-                    rest: Prism.languages.sluab
+                    rest: Prism.languages.slua
                 }
             },
             'escape': {
