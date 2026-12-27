@@ -525,7 +525,7 @@ Remember that an error in the `xpcall()` handler always returns "error in error 
 
 ### Summary
 
-Error handling and assertion functions:
+##### Error handling and assertion functions:
 
 **`pcall(functionToRun, ...)`**
 - Runs a function in protected mode so an error will not crash the script. Returns `true` followed by the function's return values on success, or `false` followed by the error message on failure.
@@ -539,7 +539,7 @@ Error handling and assertion functions:
 **`assert(condition [, errorMessage])`**
 - Checks whether condition is truthy (not `false` or `nil`). On success, returns all arguments passed to it; on failure, raises an error with `errorMessage` (defaulting to "assertion failed!").
 
-Debugging and stack inspection functions:
+##### Debugging and stack inspection functions:
 
 **`debug.info(levelOrFunc, options)`**
 - Returns details about a function at a call stack level or a direct function reference, depending on the characters in `options`:
