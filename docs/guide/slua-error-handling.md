@@ -16,9 +16,9 @@ SLua gives us built-in tools to run risky code safely (`pcall()`, `xpcall()`), r
 - We will use it to run something risky, and it will tell us whether it has worked or failed, without crashing the script.
 
 The format is:  
-<code class="language-slua">local success, result_or_error, other_result = pcall(functionToRun, arg1, arg2)</code>  
+<code class="language-slua">local success, result_or_error, otherResult = pcall(functionToRun, arg1, arg2)</code>  
 instead of:  
-<code class="language-slua">result = functionToRun(arg1, arg2)</code>  
+<code class="language-slua">result, otherResult = functionToRun(arg1, arg2)</code>  
 
 We call `pcall()` with the function itself (its variable/name without parentheses, or an anonymous function) that we want to run and the parameters to pass to the function separated by commas, as parameters of the function `pcall()`.
 
