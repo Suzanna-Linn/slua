@@ -7,7 +7,7 @@ title: Error Handling
 
 Normally, when a runtime error occurs in an SLua script, the script stops immediately and reports the error in the errors window. While this helps us spot bugs during development, in working scripts we often want to catch failures, handle them gracefully, or attach clearer information so they are easier to diagnose.
 
-SLua gives us built-in tools to run risky code safely (pcall(), xpcall()), raise our own errors when something is invalid (error(), assert()), and inspect the call stack to see where and why an error happened (debug.info(), debug.traceback()).
+SLua gives us built-in tools to run risky code safely (`pcall()`, `xpcall()`), raise our own errors when something is invalid (`error()`, `assert()`), and inspect the call stack to see where and why an error happened (`debug.info()`, `debug.traceback()`).
 
 ### `pcall()`
 
@@ -16,9 +16,9 @@ SLua gives us built-in tools to run risky code safely (pcall(), xpcall()), raise
 - We will use it to run something risky, and it will tell us whether it has worked or failed, without crashing the script.
 
 The format is:  
-    <code class="language-slua">local success, result_or_error, other_result = pcall(functionToRun, arg1, arg2)</code>  
+<code class="language-slua">local success, result_or_error, other_result = pcall(functionToRun, arg1, arg2)</code>  
 instead of:  
-    <code class="language-slua">result = functionToRun(arg1, arg2)</code>  
+<code class="language-slua">result = functionToRun(arg1, arg2)</code>  
 
 We call `pcall()` with the function itself (its variable/name without parentheses, or an anonymous function) that we want to run and the parameters to pass to the function separated by commas, as parameters of the function `pcall()`.
 
@@ -41,7 +41,7 @@ local function safeSquareRoot(input)
 end
 
 safeSquareRoot(25) --> The square root is: 5.0
-safeSquareRoot("hello") --> Error in lua_Script:3: invalid argument #1 to 'sqrt' (number expected, got string)</code></pre>
+safeSquareRoot("hello") --> Error in lua_script:3: invalid argument #1 to 'sqrt' (number expected, got string)</code></pre>
 
 `calculateSquareRoot()` returns a square root, which only works with numbers.
 - If we call `calculateSquareRoot("hello")` we will get a runtime error.
@@ -70,7 +70,7 @@ local function safeDivide(a: number, b: number): number
 end
 
 print(safeDivide(10, 2))  -- 5
-print(safeDivide(5, 0))   -- lua.script:4: Division by zero</code></pre>
+print(safeDivide(5, 0))   -- lua_script:4: Division by zero</code></pre>
 
 In SLua dividing by zero is not an error, 1 / 0 produces inf (infinity) and 0 / 0 produces nan (not a number).
 
@@ -83,18 +83,18 @@ And we don't want the error to show as coming from our function. We want to blam
 `error()` has a second parameter, the level in the function calls sequence.
 - Level 1 is this same function. Level 2 is the function that has called this function. Level 3 is the caller of the function in level 2, and so on.
 - We can use level 0 to suppress adding the "lua_script:line:" prefix to the error message and show a clear message.
-- It that defaults to 1.
+- It defaults to 1.
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- error()
 local function safeDivide(a: number, b: number): number
     if b == 0 then
-        error("Division by zero",2)
+        error("Division by zero", 2)
     end
     return a / b
 end
 
 print(safeDivide(10, 2))  -- 5
-print(safeDivide(5, 0))   -- lua.script:10: Division by zero</code></pre>
+print(safeDivide(5, 0))   -- lua_script:10: Division by zero</code></pre>
 
 It's the same code as the previous script, we have only added the second parameter of `error()` in line 4.
 - With level 2 we attribute the error to the function that has called this function `safeDivide()`.
@@ -106,7 +106,7 @@ It's the same code as the previous script, we have only added the second paramet
 - We will often use `debug.info()` related to errors, but we can call it at any time.
 
 The format is:  
-    <code class="language-slua">info1, info2, info3 = debug.info(level, options)</code>
+<code class="language-slua">info1, info2, info3 = debug.info(level, options)</code>
 
 `level` is the same as the second parameter in error(), the level of the function in the calls sequence. 1 is the current function, 2 is its caller, etc.
 - if `level` is higher than the current call stack depth, `debug.info()` returns `nil`.
@@ -118,7 +118,7 @@ Some options are:
 - "l" : the number of the line currently executing (with level 1 it is this same line, level 2 is the line with the call to this function)
 
 For instance:  
-    <code class="language-slua">name, line = debug.info(2 ,"nl")</code>
+<code class="language-slua">name, line = debug.info(2, "nl")</code>
 
 We are asking for two pieces of info, so it returns two values. In this case the name of the function calling this function and the line of the call.
 
@@ -132,7 +132,7 @@ local function safeDivide(a, b)
 end
 
 print(safeDivide(10, 2))  -- 5
-print(safeDivide(5, 0))   -- lua.Script:11: Error in main script at line 11: Division by zero</code></pre>
+print(safeDivide(5, 0))   -- lua_script:11: Error in main script at line 11: Division by zero</code></pre>
 
 It's the same script as before, with more info added.
 - In line 4 we get the info and we add it to the error message in line 5, to make the message clearer.
@@ -146,7 +146,7 @@ The other options for debug.info() are:
 - "lua_script" : for functions defined in the script.
 - "[C]" : for library functions, all the SLua and LL functions. It's [C] because the libraries are usually written in C/C++ language.
 
-### debug.traceback()
+### `debug.traceback()`
 
 - The function `debug.traceback()`, in the library `debug`, returns the list of function calls that led to the current point in the script. It shows how our code got to where it is.
 - It's the same traceback that is displayed in the errors window.
@@ -198,7 +198,7 @@ Here we have a nonsense function representing some process that could be retried
 - The function `assert()` is used to check if a condition is true. If the condition is false or nil, it throws an error and stops the program.
 
 Its format is:  
-    <code class="language-slua">assert(condition, errorMessage)</code>
+<code class="language-slua">assert(condition, errorMessage)</code>
 
 - If the condition is true, the program continues normally. It returns all the arguments passed to it, starting with the condition itself.  
 	<code class="language-slua">local player = assert(getPlayer(), "Missing player")</code>
@@ -206,17 +206,17 @@ Its format is:
 - If it’s false or nil, the program stops with an error (that can be caught with `pcall()` ). If `errorMessage` is omitted it defaults to "assertion failed!".
 
 We can use it, for instance, to:
-    - validate input parameters to functions
-    - check for required tables or values
-    - catch possible errors earlier
+- validate input parameters to functions
+- check for required tables or values
+- catch possible errors earlier
 
-It's clearer and shorter than:
-    <code class="language-slua">if not (condition) then error(errorMessage) end</code>
+It's clearer and shorter than:  
+<code class="language-slua">if not (condition) then error(errorMessage) end</code>  
 - With the difference that with `assert()` all arguments are evaluated before `assert()` is called.
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- assert()
 local function formatError(message)
-    local func, line = debug.info(3,"nl")
+    local func, line = debug.info(3, "nl")
     message = `\nerror in {if func ~= "" then "function ".. func else "main script"} at line {line}:\n{message}\n`
     return message
 end
@@ -238,7 +238,7 @@ We are using formatError(), lines 2-6, to add the info to the error message.
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- assert()
 local function formatError(message)
-    local func, line = debug.info(3,"nl")
+    local func, line = debug.info(3, "nl")
     message = `\nerror in {if func ~= "" then "function ".. func else "main script"} at line {line}:\n{message}\n`
     return message
 end
@@ -259,7 +259,7 @@ end
 print(process(3, 4, sum))
 print(process(10, 20, double))</code></pre>
 
-Here we are using ' assert()` to check that a callback function has the right number of parameters.
+Here we are using `assert()` to check that a callback function has the right number of parameters.
 
 We use another format of `debug.info()` in line 9, with a different first parameter.
 
@@ -281,16 +281,16 @@ We are only using the first value returned by "a" in line 9 to assert that it ha
 - The function `xpcall()` is like `pcall()`, but more powerful. It catches errors and lets us define a custom error handler function.
 
 Its format is:  
-    <code class="language-slua">xpcall(functionToRun, errHandler, arg1, arg2)</code>
+<code class="language-slua">xpcall(functionToRun, errHandler, arg1, arg2)</code>
 
-`errHandler` is a callback function that runs only if `functionToRun` throws an error. SLua passes the error message as the argument to `errHandler(err)`-
+`errHandler` is a callback function that runs only if `functionToRun` throws an error. SLua passes the error message as the argument to `errHandler(err)`.
 
 With `xpcall()` we can format or extend the error using the `errHandler`, formatting the error and adding debug info, to make it more usable for the `xpcall()` caller.
 - On success `xpcall()` returns `true` followed by all return values of `functionToRun` (and `errHandler` is not called).
 - When there is an error, `xpcall()` returns `false` followed by only the first return value of the error handler (unlike `pcall()` on success, which passes through all return values).
 - We shouldn't use `error()` inside the `xpcall()` handler function.
 
-Why `xpcall()` exists?
+Why does `xpcall()` exist?
 - `xpcall()` runs `errHandler` before the call stack unwinds. That means inside `errHandler`, `debug.traceback()` and `debug.info()` can still inspect the function stack where the error occurred. After `pcall()` returns `false, err`, the stack has already unwound and that context is gone.
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- xpcall()
@@ -303,7 +303,7 @@ local function err(message)
         ["concatenate nil with string"] = "CHECK TYPOS ON THE LEFT OF ..",
         ["concatenate string with nil"] = "CHECK TYPOS ON THE RIGHT OF ..",
     }
-    local func, line = debug.info(2,"nl")
+    local func, line = debug.info(2, "nl")
     local suggest = ""
     for msg in errors do
         if message:find(msg, 1, true) then
@@ -346,15 +346,15 @@ local function errHandlerWithError(err)
 end
 
 print(xpcall(funcWithError, errHandlerWithError))
--- > lua_script:3: attempt to call a nil value
--- > false    error in error handling</code></pre>
+--> lua_script:3: attempt to call a nil value
+--> false    error in error handling</code></pre>
 
 It could happen that there is also an error in the error handler function that we pass to `xpcall()`.
 
 When the error is raised in the handler the error message is always "error in error handling". The real error message is lost.
 - The handler has a predefined error message to avoid confusion with errors in the function.
 - If the error is "error in error handling" it comes from the handler, any other message comes from the function.
-	- Unless we have used `error("error in error handling")`in the function, which we shouldn't do.
+  - Unless we have used `error("error in error handling")` in the function, which we shouldn't do.
 
 In the script we have the function and the error handler, both have a `_()` that throws an "attempt to call a nil value".
 - The `_` is an undefined variable, with a value of `nil`, and we are trying to call it as a function. It's the shortest way to get an error.
@@ -370,7 +370,7 @@ local function funcError()
 end
 
 funcError()
--- > runtime error: Unknown runtime error  -- (no traceback)</code></pre>
+--> runtime error: Unknown runtime error  -- (no traceback)</code></pre>
 
 The message that we use in `error()` can be of any SLua data type.
 - We are using a vector in this example in line 3.
@@ -479,8 +479,8 @@ local t = setmetatable({}, {
 print(coroutine.resume(coroutine.create(function()
     print(t.test)
 end)))
--- > yieldable: false
--- > false    attempt to yield across metamethod/C-call boundary</code></pre>
+--> yieldable: false
+--> false    attempt to yield across metamethod/C-call boundary</code></pre>
 
 In this example we try to yield from a coroutine inside a metamethod.
 - In line 4, coroutine.isyieldable() returns a boolean, `true` if we can yield at this point, `false` if we can't.
@@ -491,7 +491,7 @@ Remember that, since it happens inside a coroutine, the script doesn't crash. It
 
 Metamethods are not yieldable, "Failed to perform mandatory yield":
 <pre class="language-slua line-numbers"><code class="language-slua">-- Yieldability
-	local t = setmetatable({}, {
+local t = setmetatable({}, {
     __index = function()
         print("yieldable: ", coroutine.isyieldable())
         -- slow function that exceeds the time slice
@@ -499,8 +499,8 @@ Metamethods are not yieldable, "Failed to perform mandatory yield":
     end
 })
 print(t.test)
--- > yieldable: false
--- > runtime error: Failed to perform mandatory yield</code></pre>
+--> yieldable: false
+--> runtime error: Failed to perform mandatory yield</code></pre>
 
 In this example we use a slow LL function inside a metamethod.
 - We use `coroutine.isyieldable()` again. It also works in the main thread, not only in coroutines.
@@ -517,7 +517,7 @@ local function errHandlerWithError(err)
 end
 
 print(xpcall(funcWithError, errHandlerWithError))
--- > false    error in error handling</code></pre>
+--> false    error in error handling</code></pre>
 
 We use `ll.SetText()` again, in line 7, to exceed the scripting time.
 
@@ -528,13 +528,13 @@ Remember that an error in the `xpcall()` handler always returns "error in error 
 Error handling and assertion functions:
 
 **`pcall(functionToRun, ...)`**
-- Runs a function in protected mode so an error will not crash the script. Returns `true` followed by the function's return values on success, or false followed by the error message on failure.
+- Runs a function in protected mode so an error will not crash the script. Returns `true` followed by the function's return values on success, or `false` followed by the error message on failure.
 
 **`xpcall(functionToRun, errHandler, ...)`**
 - Like `pcall()`, but calls `errHandler(err)` when an error occurs before the call stack unwinds, allowing `debug.info()` and `debug.traceback()` to inspect the context of the error. Returns `true` and all return values on success, or `false` and only the first return value of `errHandler` on failure. If an error happens inside `errHandler`, the message is always "error in error handling".
 
 **`error(message [, level])`**
-- Manually raises an error and aborts the current function. message can be any SLua type (though uncaught non-string/non-number errors display "Unknown runtime error"). The optional level sets which call stack level is blamed (defaults to 1; 2 blames the caller; 0 omits the "lua_script:line:" prefix).
+- Manually raises an error and aborts the current function. `message` can be any SLua type (though uncaught non-string/non-number errors display "Unknown runtime error"). The optional `level` sets which call stack level is blamed (defaults to 1; 2 blames the caller; 0 omits the "lua_script:line:" prefix).
 
 **`assert(condition [, errorMessage])`**
 - Checks whether condition is truthy (not `false` or `nil`). On success, returns all arguments passed to it; on failure, raises an error with `errorMessage` (defaulting to "assertion failed!").
@@ -542,12 +542,12 @@ Error handling and assertion functions:
 Debugging and stack inspection functions:
 
 **`debug.info(levelOrFunc, options)`**
-- Returns details about a function at a call stack level or a direct function reference, depending on the characters in options:
-	- "n" : function name, or "".
-	- "l" : line number.
-	- "s" : "lua_script" or "[C]".
-	- "f" : function reference.
-	- "a" : fixed parameter count and a boolean indicating variadic ... parameters.
+- Returns details about a function at a call stack level or a direct function reference, depending on the characters in `options`:
+  - "n" : function name, or "".
+  - "l" : line number.
+  - "s" : "lua_script" or "[C]".
+  - "f" : function reference.
+  - "a" : fixed parameter count and a boolean indicating variadic ... parameters.
 
 **`debug.traceback([co,] [message] [, level])`**
-- Returns a string with the call stack traceback for the current thread, or for another coroutine if co is passed as the first argument. Optionally prepends message and starts tracing from stack level (defaults to 1).
+- Returns a string with the call stack traceback for the current thread, or for another coroutine if `co` is passed as the first argument. Optionally prepends `message` and starts tracing from stack level (defaults to 1).
