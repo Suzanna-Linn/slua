@@ -16,9 +16,9 @@ SLua gives us built-in tools to run risky code safely (pcall(), xpcall()), raise
 - We will use it to run something risky, and it will tell us whether it has worked or failed, without crashing the script.
 
 The format is:  
-    <code class="language-slua">local success, result_or_error, other_result = pcall(functionToRun, arg1, arg2)</code>
+    <code class="language-slua">local success, result_or_error, other_result = pcall(functionToRun, arg1, arg2)</code>  
 instead of:  
-    <code class="language-slua">result = functionToRun(arg1, arg2)</code>
+    <code class="language-slua">result = functionToRun(arg1, arg2)</code>  
 
 We call `pcall()` with the function itself (its variable/name without parentheses, or an anonymous function) that we want to run and the parameters to pass to the function separated by commas, as parameters of the function `pcall()`.
 
@@ -41,7 +41,7 @@ local function safeSquareRoot(input)
 end
 
 safeSquareRoot(25) --> The square root is: 5.0
-safeSquareRoot("hello") --> Error in lua_Script:2: invalid argument #1 to 'sqrt' (number expected, got string)</code></pre>
+safeSquareRoot("hello") --> Error in lua_Script:3: invalid argument #1 to 'sqrt' (number expected, got string)</code></pre>
 
 `calculateSquareRoot()` returns a square root, which only works with numbers.
 - If we call `calculateSquareRoot("hello")` we will get a runtime error.
@@ -51,128 +51,147 @@ We are using safeSquareRoot() to avoid the runtime error.
 - With an error, success is `false` and result has the error message, that we are printing in line 11.
 
 
-error()
+### `error()`
 
-The function error() is used to manually raise an error in our scripts. When called, it immediately aborts the current function and raises an error, just like a runtime error.
+- The function `error()` is used to manually raise an error in our scripts. When called, it immediately aborts the current function and raises an error, just like a runtime error.
+- We can use it to stop the script if something has gone wrong, for example, if a condition is not met or if invalid data is provided.
 
-We can use it to stop the script if something has gone wrong, for example, if a condition is not met or if invalid data is provided.
+The first parameter of `error()` is the error message. This message will be displayed in the error window.
 
-The first parameter of error() is the error message. This message will be displayed in the error window.
+We can use `pcall()` to catch these errors, exactly the same as with standard errors.
+- In this case we will use `error()` to stop a function and send an error message straight up to the nearest (innermost) `pcall()` where we will manage the error with different actions depending on the message.
 
-We can use pcall() to catch these errors, exactly the same as with standard errors.
+<pre class="language-slua line-numbers"><code class="language-slua">-- error()
+local function safeDivide(a: number, b: number): number
+    if b == 0 then
+        error("Division by zero")
+    end
+    return a / b
+end
 
-In this case we will use error() to stop a function and send an error message straight up to the nearest (innermost) pcall() where we will manage the error with different actions depending on the message.
-
-"Script 12 error()".
-<pre class="language-slua"><code class="language-slua">
-</code></pre>
+print(safeDivide(10, 2))  -- 5
+print(safeDivide(5, 0))   -- lua.script:4: Division by zero</code></pre>
 
 In SLua dividing by zero is not an error, 1 / 0 produces inf (infinity) and 0 / 0 produces nan (not a number).
 
-But in our function safeDivide() we want to check for it, so we throw an error "Division by zero" in line 3.
+But in our function safeDivide() we want to check for it, so we throw an error "Division by zero" in line 4.
+- It goes to the errors window like all the other errors.
+- It shows that the error is in line 4, the line where we have called error().
 
-It goes to the errors window like all the other errors.
+And we don't want the error to show as coming from our function. We want to blame the function that passed the wrong parameters.
 
-And it shows that the error is in line 3, the line where we have called error().
+`error()` has a second parameter, the level in the function calls sequence.
+- Level 1 is this same function. Level 2 is the function that has called this function. Level 3 is the caller of the function in level 2, and so on.
+- We can use level 0 to suppress adding the "lua_script:line:" prefix to the error message and show a clear message.
+- It that defaults to 1.
 
-We don't want the error to show as coming from our function. We want to blame the function that passed the wrong parameters.
+<pre class="language-slua line-numbers"><code class="language-slua">-- error()
+local function safeDivide(a: number, b: number): number
+    if b == 0 then
+        error("Division by zero",2)
+    end
+    return a / b
+end
 
-error() has a second parameter, the level in the function calls sequence, that defaults to 1.
+print(safeDivide(10, 2))  -- 5
+print(safeDivide(5, 0))   -- lua.script:10: Division by zero</code></pre>
 
-Level 1 is this same function. Level 2 is the function that has called this function. Level 3 is the caller of the function in level 2, and so on.
+It's the same code as the previous script, we have only added the second parameter of `error()` in line 4.
+- With level 2 we attribute the error to the function that has called this function `safeDivide()`.
+- Now the error shows line 10, the line with the call to `safeDivide()`.
 
-We can use level 0 to suppress adding the "lua_script:line:" prefix to the error message and show a clear message.
+### `debug.info()`
 
-"Script 13 error()".
-<pre class="language-slua"><code class="language-slua">
-</code></pre>
+- The function `debug.info()`, in the library `debug`, returns information about a function at a level in the call history.
+- We will often use `debug.info()` related to errors, but we can call it at any time.
 
-It's the same code, we have only added the second parameter of error() in line 3.
+The format is:  
+    <code class="language-slua">info1, info2, info3 = debug.info(level, options)</code>
 
-With level 2 we attribute the error to the function that has called this function safeDivide().
+`level` is the same as the second parameter in error(), the level of the function in the calls sequence. 1 is the current function, 2 is its caller, etc.
+- if `level` is higher than the current call stack depth, `debug.info()` returns `nil`.
 
-Now the error shows line 9, the line with the call to safeDivide().
-
-
-debug.info()
-
-The function debug.info(), in the library debug, returns information about a function at a level in the call history.
-
-We will often use debug.info() related to errors, but we can call it at any time.
-
-The format is:
-    info1, info2, info3 = debug.info(level, options)
-
-"level" is the same as the second parameter in error(), the level of the function in the calls sequence. 1 is the current function, 2 is its caller, etc.
-
-if level is higher than the current call stack depth, debug.info() returns nil.
-
-"options" is a string where each character is an option.
+`options` is a string where each character is an option.
 
 Some options are:
-    "n" : the name of the function (or "" if the call comes from the main script, outside of any function, or is an anonymous function)
-    "l" : the number of the line currently executing (with level 1 it is this same line, level 2 is the line with the call to this function)
+- "n" : the name of the function (or "" if the call comes from the main script, outside of any function, or is an anonymous function)
+- "l" : the number of the line currently executing (with level 1 it is this same line, level 2 is the line with the call to this function)
 
-For instance:
-    name, line = debug.info(2 ,"nl")
+For instance:  
+    <code class="language-slua">name, line = debug.info(2 ,"nl")</code>
 
 We are asking for two pieces of info, so it returns two values. In this case the name of the function calling this function and the line of the call.
 
-"Script 14 debug.info()".
-<pre class="language-slua"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- debug.info()
+local function safeDivide(a, b)
+    if b == 0 then
+        local func, line = debug.info(2, "nl")
+        error(`Error in {if func ~= "" then "function ".. func else "main script"} at line {line}: Division by zero`,2)
+    end
+    return a / b
+end
+
+print(safeDivide(10, 2))  -- 5
+print(safeDivide(5, 0))   -- lua.Script:11: Error in main script at line 11: Division by zero</code></pre>
 
 It's the same script as before, with more info added.
-
-In line 3 we get the info and we add it to the error message in line 4, to make the message clearer.
+- In line 4 we get the info and we add it to the error message in line 5, to make the message clearer.
 
 The other options for debug.info() are:
-    "s" : the source of the function
-    "f" : the function itself (a reference to the function)
-    "a" : two values: the number of fixed parameters in the function and a boolean (true if the function accepts variadic ... parameters).
+- "s" : the source of the function
+- "f" : the function itself (a reference to the function). "f" is useful to identify anonymous functions, where "n" returns "".
+- "a" : two values: the number of fixed parameters in the function and a boolean (`true` if the function accepts variadic `...` parameters). We will see an example using "a" later.
 
 "s" only returns 2 different values:
-    - "lua_script" : for functions defined in the script.
-    - "[C]" : for library functions, all the Lua and LL functions.
+- "lua_script" : for functions defined in the script.
+- "[C]" : for library functions, all the SLua and LL functions. It's [C] because the libraries are usually written in C/C++ language.
 
-It's [C] because the libraries are usually written in C/C++ language.
+### debug.traceback()
 
-"f" is useful to identify anonymous functions, where "n" returns "".
-
-We will see an example using "a" later in the class.
-
-
-debug.traceback()
-
-The function debug.traceback(), in the library debug, returns the list of function calls that led to the current point in the script. It shows how our code got to where it is.
-
-It's the same traceback that is displayed in the errors window.
-
-We can use it when debugging, to show how a function has been called. Or to log info about errors.
+- The function `debug.traceback()`, in the library `debug`, returns the list of function calls that led to the current point in the script. It shows how our code got to where it is.
+- It's the same traceback that is displayed in the errors window.
+- We can use it when debugging, to show how a function has been called. Or to log info about errors.
 
 It has three optional parameters:
-- co (optional): a coroutine/thread to inspect (we will see it later in the coroutines section).
-- message (optional): string added at the start of the traceback.
-- level (optional, default 1): stack level to start tracing from (level 2 skips the function calling debug.traceback).
+- `co` (optional): a coroutine/thread to inspect (we will see it later in the coroutines section).
+- `message` (optional): string added at the start of the traceback.
+- `level` (optional, default 1): stack level to start tracing from (level 2 skips the function calling `debug.traceback`).
 
-Only pass co as the first argument when inspecting another coroutine; omit it completely when inspecting the current thread.
+Only pass `co` as the first argument when inspecting another coroutine; omit it completely when inspecting the current thread.
 
-"Script 15 debug.traceback()".
-<pre class="language-slua"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- debug.traceback()
+local errors = {}
+
+local function risky()
+    local num = math.random(25)
+    if num == 13 then
+        table.insert(errors, debug.traceback("Bad luck!\n,"))
+        error("Bad luck!")
+    end
+end
+
+local function test()
+    for i = 1, 100 do
+        local success, result
+        repeat
+            success, result = pcall(risky)
+            -- do something with result
+        until success
+    end
+    for _, err in errors do
+        print("---------------")
+        print(err)
+    end
+end
+
+test()</code></pre>
 
 Here we have a nonsense function representing some process that could be retried, like an HTTP call, in case it doesn't answer.
-
-We are not letting the errors crash the script—we catch them and log them for later inspection.
-
-The errors are randomly generated in risky(), lines 3-9.
-
-When there is an "error", in line 6 we store the error message and the trace in a table and in line 7 we throw the error.
-
-In test(), lines 13-19, we use pcall() in line 16 to catch the error. We ignore the error and retry until it succeeds.
-
-And we print the stored errors and tracebacks in lines 20-23.
-
+- We are not letting the errors crash the script, we catch them and log them for later inspection.
+- The errors are randomly generated in risky(), lines 4-10.
+- When there is an "error", in line 7 we store the error message and the trace in a table and in line 8 we throw the error.
+- In test(), lines 13-19, we use pcall() in line 16 to catch the error. We ignore the error and retry until it succeeds.
+- And we print the stored errors and tracebacks in lines 20-23.
 
 assert()
 
@@ -202,7 +221,7 @@ With the difference that with assert() all arguments are evaluated before assert
 
 
 "Script 16 assert()".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 We are using two assert() calls to check the parameters in setHealth(), lines 7-11.
@@ -214,7 +233,7 @@ We are using formatError(), lines 1-5, to add the info to the error message.
 In this case we are using level 3, in line 2. Level 1 is formatError(), level 2 is setHealth(), level 3 is the call to setHealth().
 
 "Script 17 assert()".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 Here we are using assert() to check that a callback function has the right number of parameters.
@@ -256,7 +275,7 @@ We shouldn't use error() inside the xpcall() handler function.
 Why xpcall() exists:  xpcall() runs errHandler before the call stack unwinds. That means inside errHandler, debug.traceback() and debug.info() can still inspect the function stack where the error occurred. After pcall() returns false, err, the stack has already unwound and that context is gone.
 
 "Script 18 xpcall()".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 The error handler is err() in lines 1-20.
@@ -268,7 +287,7 @@ We look if the error message contains any of the text of the suggestions in line
 And we are using xpcall() to call two functions with runtime errors, in line 31 or 34.
 
 "Script 19 xpcall()".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 It could happen that there is also an error in the error handler function that we pass to xpcall().
@@ -291,7 +310,7 @@ The message in line 12 comes from the print() in line 7, line 13 from the print(
 Type of the error message
 
 "Script 24 error() type".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 The message that we use in   error()   can be of any SLua data type.
@@ -320,7 +339,7 @@ So, like pcall(), we always need to check the first return value to know if the 
 We can use debug.info() or .traceback() to get info from the coroutine when it has crashed. It does not unwind its stack (unless coroutine.close(co) is called). We can inspect it from the outside by passing the coroutine as the first argument.
 
 "Script debug coroutine"
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 We can use pcall() and xpcall() in the coroutine to catch the errors before the coroutine crashes.
@@ -329,7 +348,7 @@ We can use pcall() and xpcall() in the coroutine to catch the errors before the 
 Asserting coroutines
 
 "Script 25 assert() coroutine".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 We have seen before that coroutines don't crash, we need to check their return values to know if there has been an error (unless we use coroutine.wrap() that propagates errors to the caller).
@@ -350,7 +369,7 @@ Messages in the debug window from LL functions
 For instance, reading a notecard that doesn't exist:
 
 "Script 20 LL error".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 Distinguishing runtime errors vs. simulator warnings:
@@ -385,7 +404,7 @@ Not yieldable places are:
 Metamethods are not yieldable, "attempt to yield across metamethod/C-call boundary":
 
 "Script 21 Yieldability 1".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 In this example we try to yield from a coroutine inside a metamethod.
@@ -401,7 +420,7 @@ Remember that, since it happens inside a coroutine, the script doesn't crash. It
 Metamethods are not yieldable, "Failed to perform mandatory yield":
 
 "Script 22 Yieldability 2".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 In this example we use a slow LL function inside a metamethod.
@@ -413,7 +432,7 @@ In line 5, ll.SetText() is too slow and exceeds the running time assigned. The V
 xpcall() handlers are not yieldable, "Failed to perform mandatory yield":
 
 "Script 23 Yieldability 3".
-<pre class="language-slua"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">
 </code></pre>
 
 We use ll.SetText() again, in line 6, to exceed the scripting time.
