@@ -437,92 +437,117 @@ or
 ### Messages in the debug window from LL functions
 
 For instance, reading a notecard that doesn't exist:
-
-"Script 20 LL error".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- LL error
+print(pcall(ll.GetNumberOfNotecardLines, "test"))
+--> true    3fdbb8cc-90da-111a-8e3e-03d6d9f71f9f  -- (query id for dataserver)
+-- debug window: Could not find notecard 'test'.</code></pre>
 
 Distinguishing runtime errors vs. simulator warnings:
-- Invalid arguments/types passed to an ll.* function (like passing a string where a vector is expected) do raise a Luau runtime error that pcall() catches.
-- Simulator-side warnings/debug messages  (like a missing notecard in ll.GetNotecardLine()) cannot be caught by pcall().
+- Invalid arguments/types passed to an ll.* function (like passing a string where a vector is expected) do raise a Luau runtime error that `pcall()` catches.
+- Simulator-side warnings/debug messages (like a missing notecard in `ll.GetNotecardLine()`) cannot be caught by `pcall()`.
 
-The simulator warnings go to the debug window and pcall() returns true and the return value from the function, in this case the query id.
+The simulator warnings go to the debug window and `pcall()` returns true and the return value from the function, in this case the query id.
 
+### Yieldability
 
-Yieldability
-
-In SLua, yielding is the act of pausing a running function (a coroutine) so that it can be resumed later. This is done via coroutine.yield().
+In SLua, yielding is the act of pausing a running function (a coroutine) so that it can be resumed later. This is done via `coroutine.yield()`.
 
 Yielding is restricted in certain contexts. If we try to yield in these places, we will get an “attempt to yield across metamethod/C-call boundary” error.
 
 The technical reason for the “C-Call Boundary” limitation is that SLua is a scripting language embedded within a C++ engine.
-
-When SLua code runs, it uses a SLua stack, which can be easily paused and resumed.
-
-However, when a SLua script calls a built-in C++ function (such as a metamethod), and that C++ function calls back into SLua (our function for the metamethod), a C++ stack frame is created.
-
-Unlike SLua, C++ cannot simply “pause” and “resume” its execution state mid-function. Therefore, SLua forbids yielding whenever there is a C++ function active in the middle of the call stack.
+- When SLua code runs, it uses a SLua stack, which can be easily paused and resumed.
+- However, when a SLua script calls a built-in C++ function (such as a metamethod), and that C++ function calls back into SLua (our function for the metamethod), a C++ stack frame is created.
+- Unlike SLua, C++ cannot simply “pause” and “resume” its execution state mid-function. Therefore, SLua forbids yielding whenever there is a C++ function active in the middle of the call stack.
 
 In SL, scripts must yield regularly to avoid using more runtime than the time slice assigned to them.
 
 If we execute a long process in a place that can’t yield (like a function within a metamethod), the script exceeds its allotted running time, and the scheduler will force it to stop, resulting in a “Failed to perform mandatory yield” error.
 
 Not yieldable places are:
-- metamethods (except __iter and __tojson): we need to optimize the code and avoid using LL functions that call the simulator.
-- the xpcall() handler (pcall() and the main function passed to xpcall() are yieldable).
+- metamethods (except `__iter` and `__tojson`): we need to optimize the code and avoid using LL functions that call the simulator.
+- the `xpcall()` handler (`pcall()` and the main function passed to `xpcall()` are yieldable).
 
 Metamethods are not yieldable, "attempt to yield across metamethod/C-call boundary":
+<pre class="language-slua line-numbers"><code class="language-slua">-- Yieldability
+local t = setmetatable({}, {
+    __index = function()
+        print("yieldable: ", coroutine.isyieldable())
+        coroutine.yield()
+    end
+})
 
-"Script 21 Yieldability 1".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+print(coroutine.resume(coroutine.create(function()
+    print(t.test)
+end)))
+-- > yieldable: false
+-- > false    attempt to yield across metamethod/C-call boundary</code></pre>
 
 In this example we try to yield from a coroutine inside a metamethod.
+- In line 4, coroutine.isyieldable() returns a boolean, `true` if we can yield at this point, `false` if we can't.
+- We use `coroutine.yield()`, line 5, in the `__index` metamethod.
+- It's not allowed and we get an "attempt to yield across metamethod/C-call boundary" error.
 
-In line 3, coroutine.isyieldable() returns a boolean, true if we can yield at this point, false if we can't.
-
-We use coroutine.yield(), line 4, in the __index metamethod.
-
-It's not allowed and we get an "attempt to yield across metamethod/C-call boundary" error.
-
-Remember that, since it happens inside a coroutine, the script doesn't crash. It returns false and the error message that we print in line 8.
+Remember that, since it happens inside a coroutine, the script doesn't crash. It returns false and the error message that we print in line 9.
 
 Metamethods are not yieldable, "Failed to perform mandatory yield":
-
-"Script 22 Yieldability 2".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- Yieldability
+	local t = setmetatable({}, {
+    __index = function()
+        print("yieldable: ", coroutine.isyieldable())
+        -- slow function that exceeds the time slice
+        ll.SetText("test", vector(1, 1, 1), 1)
+    end
+})
+print(t.test)
+-- > yieldable: false
+-- > runtime error: Failed to perform mandatory yield</code></pre>
 
 In this example we use a slow LL function inside a metamethod.
-
-We use coroutine.isyieldable() again. It also works in the main thread, not only in coroutines.
-
-In line 5, ll.SetText() is too slow and exceeds the running time assigned. The VM detects that the script is taking too long, and forces it to stop, crashing with a "Failed to perform mandatory yield" error. 
+- We use `coroutine.isyieldable()` again. It also works in the main thread, not only in coroutines.
+- In line 6, `ll.SetText()` is too slow and exceeds the running time assigned. The VM detects that the script is taking too long, and forces it to stop, crashing with a "Failed to perform mandatory yield" error. 
 
 xpcall() handlers are not yieldable, "Failed to perform mandatory yield":
+<pre class="language-slua line-numbers"><code class="language-slua">-- Yieldability
+local function funcWithError()
+    _()
+end
 
-"Script 23 Yieldability 3".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+local function errHandlerWithError(err)
+    ll.SetText(err, vector.one, 1)
+end
 
-We use ll.SetText() again, in line 6, to exceed the scripting time.
+print(xpcall(funcWithError, errHandlerWithError))
+-- > false    error in error handling</code></pre>
 
-Remember that an error in the xpcall() handler always returns "error in error handling". The real error is "Failed to perform mandatory yield".
+We use `ll.SetText()` again, in line 7, to exceed the scripting time.
 
+Remember that an error in the `xpcall()` handler always returns "error in error handling". The real error is "Failed to perform mandatory yield".
 
+### Summary
 
-Summary
 Error handling and assertion functions:
-pcall(functionToRun, ...)
-Runs a function in protected mode so an error will not crash the script. Returns true followed by the function's return values on success, or false followed by the error message on failure.
-xpcall(functionToRun, errHandler, ...)
-Like pcall(), but calls errHandler(err) when an error occurs before the call stack unwinds, allowing debug.info() and debug.traceback() to inspect the context of the error. Returns true and all return values on success, or false and only the first return value of errHandler on failure. If an error happens inside errHandler, the message is always "error in error handling".
-error(message [, level])
-Manually raises an error and aborts the current function. message can be any SLua type (though uncaught non-string/non-number errors display "Unknown runtime error"). The optional level sets which call stack level is blamed (defaults to 1; 2 blames the caller; 0 omits the "lua_script:line:" prefix).
-assert(condition [, errorMessage])
-Checks whether condition is truthy (not false or nil). On success, returns all arguments passed to it; on failure, raises an error with errorMessage (defaulting to "assertion failed!").
+
+**`pcall(functionToRun, ...)`**
+- Runs a function in protected mode so an error will not crash the script. Returns `true` followed by the function's return values on success, or false followed by the error message on failure.
+
+**`xpcall(functionToRun, errHandler, ...)`**
+- Like `pcall()`, but calls `errHandler(err)` when an error occurs before the call stack unwinds, allowing `debug.info()` and `debug.traceback()` to inspect the context of the error. Returns `true` and all return values on success, or `false` and only the first return value of `errHandler` on failure. If an error happens inside `errHandler`, the message is always "error in error handling".
+
+**`error(message [, level])`**
+- Manually raises an error and aborts the current function. message can be any SLua type (though uncaught non-string/non-number errors display "Unknown runtime error"). The optional level sets which call stack level is blamed (defaults to 1; 2 blames the caller; 0 omits the "lua_script:line:" prefix).
+
+**`assert(condition [, errorMessage])`**
+- Checks whether condition is truthy (not `false` or `nil`). On success, returns all arguments passed to it; on failure, raises an error with `errorMessage` (defaulting to "assertion failed!").
+
 Debugging and stack inspection functions:
-debug.info(levelOrFunc, options)
-Returns details about a function at a call stack level or a direct function reference, depending on the characters in options: "n" (function name, or ""), "l" (line number), "s" ("lua_script" or "[C]"), "f" (function reference), and "a" (fixed parameter count and a boolean indicating variadic ... parameters).
-debug.traceback([co,] [message] [, level])
-Returns a string with the call stack traceback for the current thread, or for another coroutine if co is passed as the first argument. Optionally prepends message and starts tracing from stack level (defaults to 1).
+
+**`debug.info(levelOrFunc, options)`**
+- Returns details about a function at a call stack level or a direct function reference, depending on the characters in options:
+	- "n" : function name, or "".
+	- "l" : line number.
+	- "s" : "lua_script" or "[C]".
+	- "f" : function reference.
+	- "a" : fixed parameter count and a boolean indicating variadic ... parameters.
+
+**`debug.traceback([co,] [message] [, level])`**
+- Returns a string with the call stack traceback for the current thread, or for another coroutine if co is passed as the first argument. Optionally prepends message and starts tracing from stack level (defaults to 1).
