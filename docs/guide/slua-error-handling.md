@@ -506,7 +506,7 @@ In this example we use a slow LL function inside a metamethod.
 - We use `coroutine.isyieldable()` again. It also works in the main thread, not only in coroutines.
 - In line 6, `ll.SetText()` is too slow and exceeds the running time assigned. The VM detects that the script is taking too long, and forces it to stop, crashing with a "Failed to perform mandatory yield" error. 
 
-xpcall() handlers are not yieldable, "Failed to perform mandatory yield":
+`xpcall()` handlers are not yieldable, "Failed to perform mandatory yield":
 <pre class="language-slua line-numbers"><code class="language-slua">-- Yieldability
 local function funcWithError()
     _()
