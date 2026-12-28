@@ -1,0 +1,570 @@
+---
+layout: default
+title: Coroutines
+---
+
+## Coroutines
+
+A coroutine is a special kind of function that can pause in the middle of its work and resume later, without starting over.
+- Pausing a coroutine is like pausing a video. It stops exactly where it is and stays frozen in time. If in the video someone is mid-jump, they’ll stay in the air until we resume the video.
+- It’s the same with coroutines, no matter if they are inside several nested loops or doing some long calculations. When paused, the coroutine stays frozen in time exactly where it left off, and it will continue from that exact point when resumed.
+
+This is not multitasking. Only one coroutine, or the main routine, can be run at a time.
+- When the main routine starts or resumes a coroutine, the coroutine runs and the main routine pauses. When the coroutine pauses, the main routine resumes from where it was.
+
+It's like having a talking stick. The routine holding the talking stick is the one that runs. All others are paused.
+- When this routine passes the talking stick, it stops running, and the coroutine that receives the talking stick runs, until the coroutine passes the talking stick back.
+
+### Coroutines with long processes
+
+There are two main situations where coroutines are useful. One of them has, in most cases, a better solution in SL, the other is really useful.
+
+We will start with the less useful one, because it's easier to explain. As we look at the example, you will see that there is a better way to do it in SL.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- Long Process v1
+local function longProcess()
+    for i = 1, 25 do
+        for j = 1, 25 do
+            ll.SetText(tostring(i.." "..j),vector(1,1,1),1)
+        end
+    end
+    ll.SetText("",vector(0,0,0),0)
+end
+
+function LLEvents.touch_start(events)
+    for _, ev in events do
+        local toucher = ev:getKey()
+        ll.RegionSayTo(toucher, 0, "Hello " .. ll.GetDisplayName(toucher))
+    end
+end
+
+local function timing()
+    longProcess()  
+    LLTimers:once(15, timing)
+end
+
+ll.SetText("",vector(0,0,0),0)
+LLTimers:once(5, timing)</code></pre>
+
+Here we are doing two things: responding to touches and executing a long process from time to time. Let's imagine that each of them does something useful.
+- `longProcess()` in lines 2-9 writes the floating text 625 times. It's a slow function, and the process takes around 15-20 seconds.
+- `touch_start` in lines 11-16 greets the toucher.
+- `timing()`, lines 18-21, starts the long process and when it finishes sets the timer to start it again 15 seconds later. In line 24 we start the first timer.
+
+When the long process is running, the touchers will have to wait several seconds to be greeted. This is not nice.
+- We will solve it with a coroutine.
+
+This is not very useful in SL because we can have two scripts, one with `touch_start`, the other with `longProcess()` and the timer.
+- In most cases, using two or more scripts is a better solution than using coroutines.
+
+But what we want is to learn coroutines, so let's go on and make this work well in only one script, without needing to break that long process in pieces to call them piece by piece.
+
+Now we will look at the process of creating, starting, pausing, resuming a coroutine in the script. Line by line.
+
+<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">-- Long Process v2
+local processOn = false
+local coLongProcess = nil</code></pre>
+
+- We have the boolean variable `processOn`to store if the long process has started or not.
+- In `coLongProcess`we will store the reference to the coroutine.
+
+When we create a coroutine, we get a reference to it. We will use this reference to start or resume the coroutine.
+- `coLongProcess` will be a variable of type `thread`. It contains a reference, not the coroutine itself, same as other reference types like `table` and `function`.
+
+The type is called `thread`, but it's not like a thread in the sense of a system thread or real multitasking.
+- Only one coroutine, or the main routine, can be running at a time. Remember the talking stick.
+
+First thing to do is to create the coroutine.
+
+<pre class="language-slua line-numbers" data-start="25"><code class="language-slua">local function timing()
+    if not processOn then
+        coLongProcess = coroutine.create(longProcess)
+        coroutine.resume(coLongProcess)
+        -- paused here
+        LLTimers:once(0.1, timing)
+    else
+        coroutine.resume(coLongProcess)
+        -- paused here
+        LLTimers:once(if processOn then 0.1 else 15, timing)
+    end
+end
+</code></pre>
+
+The function `timing()`:
+
+If the process is not on, line 26, let's create the coroutine.
+- In line 27, we use `coroutine.create()` with the function that we want to execute as coroutine (`longProcess`).
+- It must be the function, without `()`, not a call to the function. We are passing a value of type `function`.
+- We store the reference to this new coroutine in `coLongProcess` , which now becomes a variable of type `thread`.
+
+The coroutine is created, but not started. `timing()` still has the talking stick and goes on running.
+
+Now we are going to start executing the coroutine, executing `longProcess()` as a coroutine.
+- There is no separate function to start coroutines. There is the function `coroutine.resume()` that starts or resumes coroutines.
+- In line 28, we use `coroutine.resume()` to start `longProcess()`, using the thread reference that we have in `coLongProcess`.
+
+And now we have passed the talking stick, `timing()` is paused in line 29.
+
+<pre class="language-slua line-numbers" data-start="5"><code class="language-slua">local function longProcess()
+    processOn = true
+    for i = 1, 25 do
+        for j = 1, 25 do
+            ll.SetText(tostring(i.." "..j),vector(1,1,1),1)
+        end
+        coroutine.yield()
+        -- paused here
+    end
+    ll.SetText("",vector(0,0,0),0)
+    processOn = false
+end</code></pre>
+
+The function `longProcess()`:
+
+`longProcess()` has the talking stick, let's follow the function.
+- In line 6 we set `processOn` to `true`, so when we set the timer again we will know that the process is already on.
+- We start the absurd loops, lines 7-13.
+
+We want to execute one time the inner loop of 25 set texts and then give back the talking stick, so the touches can be answered, if there is any.
+- In line 11, to pause this function, and return the talking stick, we use `coroutine.yield()`.
+
+Now `longProcess()` is paused in line 11. It will stay frozen until it is resumed again.
+
+<pre class="language-slua line-numbers" data-start="25"><code class="language-slua">local function timing()
+    if not processOn then
+        coLongProcess = coroutine.create(longProcess)
+        coroutine.resume(coLongProcess)
+        -- paused here
+        LLTimers:once(0.1, timing)
+    else
+        coroutine.resume(coLongProcess)
+        -- paused here
+        LLTimers:once(if processOn then 0.1 else 15, timing)
+    end
+end</code></pre>
+
+The function `timing()`, resuming in line 29:
+
+And the talking stick goes back to where longProcess() was started, to the function `timing()` in line 29.
+- In line 30 we set the timer to one tenth of a second, finishing the execution of `timing()`.
+- We need to finish the function to allow other events, like `touch_start` in this case, to be processed.
+
+Now `longProcess()` is paused and `timing()` has finished. The possible `touch_start` in the queue of events can be processed.
+
+The function `timing()`:
+
+After processing `touch_start` (if any),  `timing()` runs next.
+- Now `processOn` is `true` and we go to line 32.
+- We resume `longProcess()` again, with `coroutine.resume()` and our variable `coLongProcess` with the thread reference.
+
+It's the same function that we used to start it. There is only one function to start and to resume. The coroutine library knows if it is started or not, to execute a "start" or a "resume".
+
+We have passed the talking stick again, and `timing()` is frozen in line 33.
+
+<pre class="language-slua line-numbers" data-start="5"><code class="language-slua">local function longProcess()
+    processOn = true
+    for i = 1, 25 do
+        for j = 1, 25 do
+            ll.SetText(tostring(i.." "..j),vector(1,1,1),1)
+        end
+        coroutine.yield()
+        -- paused here
+    end
+    ll.SetText("",vector(0,0,0),0)
+    processOn = false
+end</code></pre>
+
+The function longProcess(), resuming in line 12:
+
+`longProcess()` resumes where it paused, it does another external loop with a full internal loop and pauses again.
+
+<pre class="language-slua line-numbers" data-start="25"><code class="language-slua">local function timing()
+    if not processOn then
+        coLongProcess = coroutine.create(longProcess)
+        coroutine.resume(coLongProcess)
+        -- paused here
+        LLTimers:once(0.1, timing)
+    else
+        coroutine.resume(coLongProcess)
+        -- paused here
+        LLTimers:once(if processOn then 0.1 else 15, timing)
+    end
+end</code></pre>
+
+The function `timing()`, resuming in line 33.
+
+Talking stick back to `timing()`.
+- In line 34, if the process is still on we set the timer again to 0.1, repeating all the sequence.
+
+When `longProcess()` finishes with the loops, it will set `processOn` to `false`.
+- When a coroutine finishes its execution, the talking stick automatically goes back to the function that resumed it.
+
+After `longProcess()` has ended, `timing()` has the talking stick in line 33.
+- Now `processOn` is `false` and we set the timer to 15 seconds, for the next long process.
+
+When the 15 seconds pass, `processOn` will be false, so `timing()` will create a new coroutine in line 27 (instead of trying to resume the finished one, which is not possible).
+
+FUNCTIONS WITH COROUTINES
+
+Let's review the functions that we can use with coroutines.
+
+coroutine.create( function ) : makes a new coroutine and returns a reference, a thread, to it.
+
+coroutine.resume( thread ): starts or resumes a coroutine.
+
+coroutine.yield(): pauses a coroutine.
+
+coroutine.running(): returns the reference, the thread, of the currently running coroutine, or nil when the main routine is the one running.
+
+
+STATUS OF COROUTINES
+
+coroutine.status( thread ): returns the current status of a coroutine, as a string.
+
+The possible values are:
+	- "running" : the coroutine is currently executing.
+	- "suspended" : the coroutine is paused (has not started yet, or has yielded).
+	- "dead" : the coroutine has finished executing.
+	- "normal" : the coroutine has resumed another coroutine, and is paused waiting for it.
+
+However, not all statuses are possible in every context. Let's break this down into three main cases:
+
+1) Asking for the status of the coroutine itself:
+
+If a coroutine checks its own status, we always get "running" and nothing else. Asking for the status of the own thread the only possible status is "running".
+
+If the coroutine was not running, the call to coroutine.status() would not be executed. If the coroutine is not running, its code is not executed.
+
+If we ask for the status of another thread, we never get "running". Only one coroutine is running, and it's the one that is executing coroutine.status().
+
+2) Asking for the status of another coroutine:
+
+We will get "suspended" or "dead".
+
+"suspended" means that the coroutine is paused, because it has not started or it has yielded. A "suspended" coroutine is frozen until it is resumed.
+
+"dead" means that the coroutine has finished its execution, it has reached the end of the function (or stopped due to an error).
+
+In the script, the status of   coLongProcess  is:
+	- inside the function   longProcess()   : "running"
+	- in the main routine: 
+		- since it is created in line 26, until it finishes (while processOn is true) in line 33: "suspended"
+		- when it has finished (and processOn is false) in line 33: "dead"
+
+Only coroutines with the status "suspended" can be resumed.
+
+Once a coroutine is dead, it cannot be resumed again; to run it again, we must create a new one with `coroutine.create()`.
+
+3) Asking for the status of the coroutine that has resumed this coroutine (if it was resumed by a coroutine, not the main routine)
+
+The status is always "normal".
+
+The resuming coroutine can't be "running", because this coroutine is.
+
+It can't be "dead", because it has resumed this coroutine. Even if "end", the end of function, is right after "resume", it is paused between "resume" and "end".
+
+The resuming coroutine is paused until this coroutine yields. The resuming one can't be resumed by this one.
+
+So the status can't be "suspended", because it means that the coroutine can be resumed. It needs a different status "normal".
+
+In short:
+
+Checking this coroutine itself: always "running".
+
+Checking the coroutine that resumed this coroutine: always "normal".
+
+Checking for any other coroutine: "suspended" if it is paused, "dead" if it has finished.
+
+Only "suspended" routines can be resumed.
+
+The status right after a coroutine is created, with coroutine.create(), the status is "suspended".
+
+So coroutine.status() can give:
+
+running: when the call is from this thread itself.
+
+normal: when the call is from a child thread (the referenced thread is currently waiting inside coroutine.resume() for this child to yield or finish).
+
+suspended: when called from any other thread on a coroutine that hasn't started yet or yielded with coroutine.yield() (meaning it is waiting to be resumed).
+
+dead: when the call is from anywhere on a coroutine that has already finished.
+
+We can't use `coroutine.status(coroutine.running())` in the main thread, because `coroutine.running()` returns `nil` instead of a thread.
+
+MORE ABOUT FUNCTIONS WITH COROUTINES
+
+Are we missing some functions?
+
+How can we get the thread of this coroutine itself?
+
+With coroutine.running().
+
+Only one coroutine is running at a time. If this coroutine can execute code (calling coroutine.running), it means that it is the running one.
+
+All coroutines can call   coroutine.running()   because they will call it when they are executing, and at that moment each one will be the running one.
+
+Is there a function to pause another coroutine?
+
+No, because the only coroutine that can execute and call functions is the one that is running. It can't pause another coroutine because all the other ones are already paused. It only can pause itself with coroutine.yield().
+
+Let's go back to coroutine.resume() and coroutine.yield() to study more about them.
+
+We can use them to send values back and forth between the main thread (or resuming coroutine) and the yielding coroutine. We will see it in action in the next example.
+
+1) Sending values to the coroutine:
+
+coroutine.resume( thread, ... ) : it needs the thread to resume, and, optionally, a parameter or group of parameters.
+
+When the coroutine starts these parameters are passed as parameters of the function.
+
+When the coroutine resumes the parameters are returned by coroutine.yield() in the resumed coroutine.
+
+2) Sending values to the main routine:
+
+coroutine.yield( ... ): an optional parameter or group of parameters.
+
+These parameters are returned by coroutine.resume() in the main routine.
+
+When the coroutine finishes execution, if it returns values (with the command return), these values are returned by coroutine.resume() in the main routine.
+
+The first value returned by coroutine.resume() is always a boolean status (`true` meaning no errors occurred, `false` if there was an error), followed by the yielded values (or returned values, when the coroutine finishes).
+
+Errors raised inside a coroutine do not automatically crash the main program. Instead, the coroutine stops and changes to the “dead” state. `coroutine.resume()` returns `false` and a second value with the error message.
+
+
+COROUTINES WITH ASYNC REQUESTS
+
+Now let's study the situation where the coroutines are more useful in SL.
+
+We can use them to make asynchronous functions look like synchronous.
+
+"Script 3 dataserver 1".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
+
+(viewing lines 1 to 16)
+
+In this example we have a function, getName(), that takes a username and returns its display name.
+
+We use ll.RequestUserKey() and ll.RequestDisplayName() to be sure that it works also if the avatar is not in the region.
+
+These functions are asynchronous, but we would like to get the value "immediately" as we request it.
+
+We can do it using coroutines. We will make a coroutine with getName() so we can yield and resume it to simulate synchronicity.
+
+This doesn't speed things up, what it does is lets us keep all the functionality of a particular operation in one function instead of scattering it over a bunch of event handlers.
+
+We start with a variable to store the thread, coGetName, in line 1.
+
+In line 15 we create the coroutine, and in line 16 we start it.
+
+Now we are using the thread as first parameter, as in the previous example, and also a second parameter, a username.
+
+coroutine.resume() is starting the execution of the function, and this second parameter (and other parameters that could be after it) is passed to getName() into its parameter “username”.
+
+Now getName(), lines 3-9, is executing.
+
+We call ll.RequestUserKey() with the username, and, immediately after this call, the function yields.
+
+It is paused on the right side of the =, before assigning to the variable id.
+
+Now getName() is paused, and the script is doing nothing, until the event dataserver is triggered with the answer to our request.
+
+dataserver, lines 11-13, resumes the coroutine.
+
+coroutine.resume() has the thread as always, and a second parameter, the data returned by the request.
+
+This data that we are passing to coroutine.resume() is returned by coroutine.yield() in line 4.
+
+getName() resumes and assigns this value to id, and goes on.
+
+So we have made   id = data  through coroutines.
+
+We do the same in line 6 for the display name.
+
+
+IMPLEMENTING ASYNC / AWAIT
+
+Now we are going to improve this script, to be able to make different requests at the same time, creating several coroutines, and keeping track of them all.
+
+We will simulate the behaviour of   async / await   in other languages like python or javascript.
+
+"Script 4 dataserver 2".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
+
+(viewing lines 1 to 39)
+
+In script 4, in lines 1-24, we have new functions to manage the coroutines, we will see them later.
+
+Let's see first what we have changed in the way to use the ll request functions, in lines 27-39.
+
+Line 39 replaces lines 15-16 in script 3.
+
+We pass the name of the function and its parameter to a function "async" that we will see later.
+
+In getName(), lines 27-31, we call a function "await", instead of "yield" in script 3, lines 3-9.
+
+In dataserver, lines 33-37, we call "awaiting" instead of "resume" in script 3, lines 11-13.
+
+We have moved all the coroutine stuff into the functions in lines 3-22, that we can reuse in other scripts.
+
+Let's study the coroutine stuff.
+
+In line 3 we have a table, _awaiting.
+
+In this table we will store the id's of all the requests. In this way we will be able to start several coroutines and resume the right one depending on the id received in dataserver.
+
+The name _awaiting starts with a _ (underscore) meaning that this variable (a table) is private. It's a Lua convention, the variable is as modifiable as any other, but it should prevent scripters from using it.
+
+async(), lines 5-7, creates and starts the coroutine. The ... parameters received by async() are passed to resume (that will pass them to the function) as they are.
+
+await(), lines 19-22, is called with the id returned by the request function.
+
+This query id is stored in the table _awaiting with the thread of this coroutine.
+
+await() has been called by getName() and is in its same thread.
+
+If we add another function that also calls await(), await() will get the thread of this other function.
+
+awaiting(), lines 9-17, is called by dataserver, line 34, with the id of the query.
+
+We can also make other requests in the traditional way, without async/await.
+
+awaiting() checks if the request is in the table, in line 10.
+
+If the request is there, it resumes the coroutine, line 11, passing the ... parameters received from dataserver (the variable data) that will be returned by yield.
+*** delete before: _awaiting[id] = nil 
+It deletes the request from the table and returns false.
+
+If the request was not in the table it returns true. This means that the id comes from a request made in the traditional way.
+
+We use this return value in dataserver, line 34, to add code to process other requests in line 35. If the request id has already been processed no need to check for it again.
+
+
+EXAMPLE WITH DATASERVER AND HTTP_RESPONSE
+
+This is the final example, using it in a slightly more realistic way.
+
+"Script 5 dataserver and http_response".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
+
+Lines 1-24 are unchanged.
+
+(viewing lines 27 to 69)
+
+We have added the option to also "sync" the http requests.
+
+They also return an id, so we have added them, in the same way that we have in dataserver, to http_response, lines 63-67.
+
+This example makes two different things:
+	- Listens in channel 1 for usernames and says their display names, using ll request functions as before. We can type several usernames separated by spaces.
+	- Says a random quote each time that it is touched, using a http request.
+
+touch_start, lines 44-48, starts getQuote() as a coroutine.
+
+If we touch fast, several coroutines with getQuote() will be started.
+
+listen, lines 50-55, gets a list of names using string.split() to separate them by the white spaces, in line 51.
+
+In lines 52-54, it starts a different coroutine with getName() for each username.
+
+getName(), lines 27-36, does the same as before.
+
+We have added   uuid(id).istruthy   in line 30 to check if   id   has a good uuid.
+*** or id.istruthy if id is already a uuid
+We need to do it in case a username is wrong, because when ll.RequestDisplayName() receives a NULL_KEY it doesn't answer the request, and the await() in line 31 will be awaiting forever.
+
+getQuote(), lines 38-42, requests a page that returns random quotes in json format.
+
+
+
+handling errors in coroutines
+
+Errors raised inside a coroutine do not automatically crash the main program. Instead, the coroutine stops and changes to the "dead" state, and the error can be caught and handled.
+
+When we call coroutine.resume(co, ...):
+	- returns true, results if successful
+	- returns false, errorMessage if an error occurred inside the coroutine
+
+Please,open "Script 4 dataserver 2"
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
+
+We have added the function _err() in lines 4-10 to add info to the error and to throw it.
+
+We are adding info about the function that called our async/await functions, because it's not possible to get more info about the error in the coroutine.
+
+And we are adding _err() to coroutine.resume() in lines 13 and 18.
+
+The "Script 5 dataserver and http_response" has the same modification.
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
+
+
+more functions for coroutines
+
+coroutine.close()
+
+coroutine.close( co ): permanently stops a coroutine that is currently paused ("suspended") or has already finished or errored ("dead") and puts it in "dead" state, allowing its resources to be cleaned up.
+
+We use coroutine.close() to finish a coroutine before the function arrives to the end.
+
+We can't close this function (that has status "running") that is executing, neither the function that has resumed this function (that has status "normal").
+
+coroutine.close() returns a boolean value:
+	- true : the coroutine has been closed or was already closed ("dead").
+	- false and error message : the coroutine had thrown an error in the previous resume.
+
+calling `coroutine.close(co)` clears the coroutine's call stack, and if it previously crashed with an error, the first `coroutine.close(co)` returns `false, err`, while any subsequent call returns `true` (because the error state is cleared)
+
+coroutine.isyieldable()
+
+coroutine.isyieldable() returns a boolean value:
+	- true : if the coroutine can be paused (yielded).
+	- false : if it can't be paused. 
+
+coroutines can't be paused inside metamethods (except `__iter` and `__tojson`).
+
+And finally let's see another improvement.
+
+"Script 19a wrap()".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
+
+Here we have a function absurdly used as a coroutine, just as an example.
+
+It's an example of yielding with a parameter that is returned by coroutine.resume() in the main script.
+
+To get each value we have to resume it, discard the success/error return, and print the value.
+
+We could do it in one line, but still not very clean:
+	print( select(2, coroutine.resume(co)) )
+
+Let's see another way.
+
+"Script 19b wrap()".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
+
+With the function   wrap()   , lines 1-13, we wrap all the process in a closure.
+
+We create the coroutine and return a closure with a variadic parameter, so the parameters passed to the closure are passed to the coroutine.
+
+There are no parameters in this example. In case that generate() has parameters, these parameters would be passed to the function when resuming it.
+
+We pack the values returned by the coroutine, check for errors, and return the values unpacking from the second one to the last one, or throw the error.
+
+Now we can use it more easily, in lines 22-28.
+
+And this is what coroutine.wrap() does.
+
+"Script 19c wrap()".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
+
+We don't need to write a wrap() function, the coroutine library already has it.
+
+coroutine.wrap() returns a function, not a thread, we cannot pass it to coroutine.status() or coroutine.close().
+
+Like your manual wrapper, it propagates errors directly instead of returning `false, err`.
