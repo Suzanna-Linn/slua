@@ -65,8 +65,8 @@ Now we will look at the process of creating, starting, pausing, resuming a corou
 local processOn = false
 local coLongProcess = nil</code></pre>
 
-- We have the boolean variable `processOn`to store if the long process has started or not.
-- In `coLongProcess`we will store the reference to the coroutine.
+- We have the boolean variable `processOn` to store if the long process has started or not.
+- In `coLongProcess` we will store the reference to the coroutine.
 
 When we create a coroutine, we get a reference to it. We will use this reference to start or resume the coroutine.
 - `coLongProcess` will be a variable of type `thread`. It contains a reference, not the coroutine itself, same as other reference types like `table` and `function`.
@@ -95,7 +95,7 @@ The function `timing()`:
 If the process is not on, line 26, let's create the coroutine.
 - In line 27, we use `coroutine.create()` with the function that we want to execute as coroutine (`longProcess`).
 - It must be the function, without `()`, not a call to the function. We are passing a value of type `function`.
-- We store the reference to this new coroutine in `coLongProcess` , which now becomes a variable of type `thread`.
+- We store the reference to this new coroutine in `coLongProcess`, which now becomes a variable of type `thread`.
 
 The coroutine is created, but not started. `timing()` still has the talking stick and goes on running.
 
@@ -144,7 +144,7 @@ end</code></pre>
 
 The function `timing()`, resuming in line 29:
 
-And the talking stick goes back to where longProcess() was started, to the function `timing()` in line 29.
+And the talking stick goes back to where `longProcess()` was started, to the function `timing()` in line 29.
 - In line 30 we set the timer to one tenth of a second, finishing the execution of `timing()`.
 - We need to finish the function to allow other events, like `touch_start` in this case, to be processed.
 
@@ -152,7 +152,7 @@ Now `longProcess()` is paused and `timing()` has finished. The possible `touch_s
 
 The function `timing()`:
 
-After processing `touch_start` (if any),  `timing()` runs next.
+After processing `touch_start` (if any), `timing()` runs next.
 - Now `processOn` is `true` and we go to line 32.
 - We resume `longProcess()` again, with `coroutine.resume()` and our variable `coLongProcess` with the thread reference.
 
@@ -299,9 +299,9 @@ In short:
 
 So `coroutine.status()` can give:
 - `"running"`: when the call is from this thread itself.
-- '"normal"`: when the call is from a child thread (the referenced thread is currently waiting inside `coroutine.resume()` for this child to yield or finish).
+- `"normal"`: when the call is from a child thread (the referenced thread is currently waiting inside `coroutine.resume()` for this child to yield or finish).
 - `"suspended"`: when called from any other thread on a coroutine that hasn't started yet or yielded with `coroutine.yield()` (meaning it is waiting to be resumed).
-- `"dead:"` when the call is from anywhere on a coroutine that has already finished.
+- `"dead"`: when the call is from anywhere on a coroutine that has already finished.
 
 We can't use `coroutine.status(coroutine.running())` in the main thread, because `coroutine.running()` returns `nil` instead of a thread.
 
@@ -331,7 +331,7 @@ We can use them to send values back and forth between the main thread (or resumi
 - These parameters are returned by `coroutine.resume()` in the main routine.
 - When the coroutine finishes execution, if it returns values (with the command `return`), these values are returned by `coroutine.resume()` in the main routine.
 
-The first value returned by coroutine.resume() is always a boolean status (`true` meaning no errors occurred, `false` if there was an error), followed by the yielded values (or returned values, when the coroutine finishes).
+The first value returned by `coroutine.resume()` is always a boolean status (`true` meaning no errors occurred, `false` if there was an error), followed by the yielded values (or returned values, when the coroutine finishes).
 
 Errors raised inside a coroutine do not automatically crash the main program. Instead, the coroutine stops and changes to the `"dead"` state. `coroutine.resume()` returns `false` and a second value with the error message.
 
@@ -376,7 +376,7 @@ Now `getName()`, lines 4-10, is executing.
 - We call `ll.RequestUserKey()` with the username, and, immediately after this call, the function yields.
 - It is paused on the right side of the `=`, before assigning to the variable `id`.
 
-Now `getName()` is paused, and the script is doing nothing, until the event dataserver is triggered with the answer to our request.
+Now `getName()` is paused, and the script is doing nothing, until the event `dataserver` is triggered with the answer to our request.
 - `dataserver`, lines 12-14, resumes the coroutine.
 - `coroutine.resume()` has the thread as always, and a second parameter, the data returned by the request.
 - This data that we are passing to `coroutine.resume()` is returned by `coroutine.yield()` in line 5.
@@ -427,9 +427,9 @@ local function getName(username)
 end
 
 function LLEvents.dataserver(queryid, data)
-   if not awaiting(queryid,data) then  -- async/await
-        -- other requests
-   end
+    if not awaiting(queryid,data) then  -- async/await
+    	-- other requests
+	end
 end
 
 async(getName, "suzannalinn")</code></pre>
@@ -439,13 +439,13 @@ In this script, in lines 3-26, we have new functions to manage the coroutines, w
 Let's see first what we have changed in the way to use the ll request functions, in lines 29-41.
 - Line 41 replaces lines 16-17 in script "dataserver v1".
 - We pass the name of the function and its parameter to a function `async` that we will see later.
-- In `getName()`, lines 29-33, we call a function `await`, instead of the `coroutine,yield()` in script "dataserver v1", lines 4-10.
+- In `getName()`, lines 29-33, we call a function `await`, instead of the `coroutine.yield()` in script "dataserver v1", lines 4-10.
 - In `dataserver`, lines 35-39, we call `awaiting` instead of `coroutine.resume()` in script "dataserver v1", lines 12-14.
 
 We have moved all the coroutine stuff into the functions in lines 5-24, that we can reuse in other scripts. Let's see it.
 
 In line 5 we have a table, `_awaiting`.
-- In this table we will store the id's of all the requests. This way we will be able to start several coroutines and resume the right one depending on the id received in dataserver.
+- In this table we will store the id's of all the requests. This way we will be able to start several coroutines and resume the right one depending on the id received in `dataserver`.
 - The name `_awaiting` starts with a `_` (underscore) meaning that this variable (a table) is private. It's a Lua convention, the variable is as modifiable as any other, but it should prevent scripters from using it.
 
 `async()`, lines 7-9, creates and starts the coroutine. The `...` parameters received by `async()` are passed to `coroutine.resume()` (that will pass them to the function) as they are.
@@ -458,7 +458,7 @@ In line 5 we have a table, `_awaiting`.
 `awaiting()`, lines 11-19, is called by `dataserver`, line 36, with the id of the query.
 - We can also make other requests in the traditional way, without `async/await`.
 - `awaiting()` checks if the request is in the table, in line 12.
-- If the request is there, it resumes the coroutine, line 13, passing the `...` parameters received from dataserver (the variable `data`) that will be returned by `coroutine.yield()`.
+- If the request is there, it resumes the coroutine, line 13, passing the `...` parameters received from `dataserver` (the variable `data`) that will be returned by `coroutine.yield()`.
 - It deletes the request from the table and returns `true`.
 - If the request was not in the table it returns `false`. This means that the id comes from a request made in the traditional way.
 - We use this return value in dataserver, line 36, to add code to process other requests in line 37. If the request id has already been processed no need to check for it again.
@@ -526,15 +526,15 @@ function LLEvents.listen(channel,name,id,message)
 end
 
 function LLEvents.dataserver(queryid, data)
-   if not awaiting(queryid,data) then  -- async/await
-        -- other requests
-   end
+	if not awaiting(queryid,data) then  -- async/await
+    	-- other requests
+	end
 end
 
 function LLEvents.http_response(request_id,status,metadata,body)
-   if not awaiting(request_id,body) then  -- async/await
-        -- other requests
-   end
+	if not awaiting(request_id,body) then  -- async/await
+    	-- other requests
+	end
 end
 
 ll.Listen(1, "", ll.GetOwner(), "")</code></pre>
@@ -569,7 +569,7 @@ When we call `coroutine.resume(co, ...)`:
 - returns `false, errorMessage` if an error occurred inside the coroutine
 
 In our previous script:
-<pre class="language-slua line-numbers"><code class="language-slua">-- dataserver and http_response v1
+<pre class="language-slua line-numbers"><code class="language-slua">-- dataserver and http_response v2
 
 -- start async/await section
 
@@ -577,7 +577,7 @@ local _awaiting = {}
 
 local function _err(err, message)
     if not err then
-        local func, line = debug.info(3,"nl")
+		local func, line = debug.info(3,"nl")
 		local caller = if func and func ~= "" then `function {func}` else "main script or anonymous function"
 		message = `\nerror in coroutine called in {caller} at line {line or "?"}:\n{message}\n`
         error(message, 3)
@@ -609,7 +609,7 @@ end
 local function getName(username)
     local displayName
     local id = await(ll.RequestUserKey(username))
-    if uuid(id).istruthy then
+    if id.istruthy then
         displayName = await(ll.RequestDisplayName(id))
     else
         displayName = "not found"
@@ -623,8 +623,8 @@ local function getQuote()
     ll.OwnerSay(`\n{json[1].q}\n{json[1].a}`)
 end
 
-function LLEvents.touch_start(event)
-    if events[1].getKey() == ll.GetOwner() then
+function LLEvents.touch_start(events)
+    if events[1]:getKey() == ll.GetOwner() then
         async(getQuote)
     end
 end
@@ -637,34 +637,34 @@ function LLEvents.listen(channel,name,id,message)
 end
 
 function LLEvents.dataserver(queryid, data)
-   if not awaiting(queryid,data) then  -- async/await
-        -- other requests
-   end
+	if not awaiting(queryid,data) then  -- async/await
+    	-- other requests
+	end
 end
 
 function LLEvents.http_response(request_id,status,metadata,body)
-   if not awaiting(request_id,body) then  -- async/await
-        -- other requests
-   end
+	if not awaiting(request_id,body) then  -- async/await
+    	-- other requests
+	end
 end
 
 ll.Listen(1, "", ll.GetOwner(), "")</code></pre>
 
-We have added the function `_err()` in lines 6-13 to add info to the error and to throw it.
+We have added the function `_err()` in lines 7-14 to add info to the error and to throw it.
 - We are adding info about the function that called our `async/await` functions.
-- And we are adding `_err()` to `coroutine.resume()` in lines 16 and 21.
+- And we are adding `_err()` to `coroutine.resume()` in lines 17 and 22.
 
 ### Other functions for coroutines
 
 **`coroutine.close( co )`**: permanently stops a coroutine that is currently paused (`"suspended"`) or has already finished or errored (`"dead"`) and puts it in `"dead"` state, allowing its resources to be cleaned up.
 - We use `coroutine.close()` to finish a coroutine before the function arrives to the end.
-- We can't close the function that is executing (that has status `"running"`), neither the function that has resumed this function (that has status "normal").
+- We can't close the function that is executing (that has status `"running"`), neither the function that has resumed this function (that has status `"normal"`).
 
 `coroutine.close()` returns a boolean value:
 - `true` : the coroutine has been closed or was already closed (`"dead"`).
 - `false` and error message : the coroutine had thrown an error in the previous resume.
 
-Calling `coroutine.close(co)` clears the coroutine's call stack, and if it previously crashed with an error, the first `coroutine.close(co)` returns `false, err`, while any subsequent call returns `true` (because the error state is cleared)
+Calling `coroutine.close(co)` clears the coroutine's call stack, and if it previously crashed with an error, the first `coroutine.close(co)` returns `false, err`, while any subsequent call returns `true` (because the error state is cleared).
 
 **`coroutine.isyieldable()`** returns a boolean value:
 - `true` : if the coroutine can be paused (yielded).
@@ -730,11 +730,11 @@ With the function `wrap()`, lines 2-14, we wrap all the process in a closure.
 - We create the coroutine and return a closure with a variadic parameter, so the parameters passed to the closure are passed to the coroutine.
 - There are no parameters in this example. In case that `generate()` had parameters, these parameters would be passed to the function when resuming it.
 - We pack the values returned by the coroutine, check for errors, and return the values unpacking from the second one to the last one, or throw the error.
-- Now we can use it more easily, in lines 23-29.
+- Now we can use it more easily, in lines 16-22.
 
 And this is what **`coroutine.wrap()`** does:
 
-<pre class="language-slua line-numbers"><code class="language-slua">-- Warapping v3
+<pre class="language-slua line-numbers"><code class="language-slua">-- Wrapping v3
 local generate = coroutine.wrap(numberGenerator)
 
 print(generate()) -- > 1
