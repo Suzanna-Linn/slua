@@ -340,6 +340,7 @@ Errors raised inside a coroutine do not automatically crash the main program. In
 Now let's study the situation where the coroutines are more useful in SL.
 
 We can use them to make asynchronous functions look like synchronous:
+
 <pre class="language-slua line-numbers"><code class="language-slua">-- dataserver v1
 local coGetName = nil
 
@@ -389,9 +390,8 @@ We do the same in line 7 for the display name.
 
 We are going to improve this script, to be able to make different requests at the same time, creating several coroutines, and keeping track of them all.
 
-We will simulate the behaviour of `async / await` in other languages like python or javascript.
+We will simulate the behaviour of `async / await` in other languages like python or javascript:
 
-"Script 4 dataserver 2".
 <pre class="language-slua line-numbers"><code class="language-slua">-- dataserver v2
 
 -- start async/await section
@@ -467,126 +467,282 @@ In line 5 we have a table, `_awaiting`.
 
 Another, more realistic, example:
 
-"Script 5 dataserver and http_response".
-<pre class="language-slua line-numbers"><code class="language-slua">-- dataserver and http_response
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- dataserver and http_response v1
 
-Lines 1-24 are unchanged.
+-- start async/await section
 
-(viewing lines 27 to 69)
+local _awaiting = {}
+
+local function async(func, ...)
+    coroutine.resume(coroutine.create(func),...)
+end
+
+local function awaiting(queryid, ...)
+    if _awaiting[queryid] then
+        coroutine.resume(_awaiting[queryid], ...)
+        _awaiting[queryid] = nil
+        return true
+    else
+        return false
+    end
+end
+
+local function await(queryid)
+    _awaiting[queryid] = coroutine.running()
+    return coroutine.yield()
+end
+
+-- end async/await section
+
+
+local function getName(username)
+    local displayName
+    local id = await(ll.RequestUserKey(username))
+    if id.istruthy then
+        displayName = await(ll.RequestDisplayName(id))
+    else
+        displayName = "not found"
+    end
+    ll.OwnerSay(username .. " is " .. displayName)
+end
+
+local function getQuote()
+    local quote = await(ll.HTTPRequest("https://zenquotes.io/api/random",{},""))
+    local json = lljson.decode(quote)
+    ll.OwnerSay(`\n{json[1].q}\n{json[1].a}`)
+end
+
+function LLEvents.touch_start(events)
+    if events[1]:getKey() == ll.GetOwner() then
+        async(getQuote)
+    end
+end
+
+function LLEvents.listen(channel,name,id,message)
+    local usernames = message:split(" ")
+    for _, username in usernames do
+        async(getName, username)
+    end
+end
+
+function LLEvents.dataserver(queryid, data)
+   if not awaiting(queryid,data) then  -- async/await
+        -- other requests
+   end
+end
+
+function LLEvents.http_response(request_id,status,metadata,body)
+   if not awaiting(request_id,body) then  -- async/await
+        -- other requests
+   end
+end
+
+ll.Listen(1, "", ll.GetOwner(), "")</code></pre>
+
+Lines 3-26 are unchanged.
 
 We have added the option to also "sync" the http requests.
-
-They also return an id, so we have added them, in the same way that we have in dataserver, to http_response, lines 63-67.
+- They also return an id, so we have added them, in the same way that we have in `dataserver`, to `http_response`, lines 65-69.
 
 This example makes two different things:
-	- Listens in channel 1 for usernames and says their display names, using ll request functions as before. We can type several usernames separated by spaces.
-	- Says a random quote each time that it is touched, using a http request.
+- Listens in channel 1 for usernames and says their display names, using ll request functions as before. We can type several usernames separated by spaces.
+- Says a random quote each time that it is touched, using a http request.
 
-touch_start, lines 44-48, starts getQuote() as a coroutine.
+`touch_start`, lines 46-50, starts `getQuote()` as a coroutine.
+- If we touch fast, several coroutines with `getQuote()` will be started.
 
-If we touch fast, several coroutines with getQuote() will be started.
+`listen`, lines 52-57, gets a list of names using `string.split()` to separate them by the white spaces, in line 53.
+- In lines 54-56, it starts a different coroutine with `getName()` for each username.
 
-listen, lines 50-55, gets a list of names using string.split() to separate them by the white spaces, in line 51.
+`getName()`, lines 29-38, does the same as before.
+- We have added `id.istruthy` in line 32 to check if `id` has a good uuid.
+- We need to do it in case a username is wrong, because when `ll.RequestDisplayName()` receives a NULL_KEY it doesn't answer the request, and the `await()` in line 33 will be awaiting forever.
 
-In lines 52-54, it starts a different coroutine with getName() for each username.
+`getQuote()`, lines 40-44, requests a page that returns random quotes in json format.
 
-getName(), lines 27-36, does the same as before.
+### Handling errors in coroutines
 
-We have added   uuid(id).istruthy   in line 30 to check if   id   has a good uuid.
-*** or id.istruthy if id is already a uuid
-We need to do it in case a username is wrong, because when ll.RequestDisplayName() receives a NULL_KEY it doesn't answer the request, and the await() in line 31 will be awaiting forever.
+Errors raised inside a coroutine do not automatically crash the main program. Instead, the coroutine stops and changes to the `"dead"` state, and the error can be caught and handled.
 
-getQuote(), lines 38-42, requests a page that returns random quotes in json format.
+When we call `coroutine.resume(co, ...)`:
+- returns `true, results` if successful
+- returns `false, errorMessage` if an error occurred inside the coroutine
+
+In our previous script:
+<pre class="language-slua line-numbers"><code class="language-slua">-- dataserver and http_response v1
+
+-- start async/await section
+
+local _awaiting = {}
+
+local function _err(err, message)
+    if not err then
+        local func, line = debug.info(3,"nl")
+		local caller = if func and func ~= "" then `function {func}` else "main script or anonymous function"
+		message = `\nerror in coroutine called in {caller} at line {line or "?"}:\n{message}\n`
+        error(message, 3)
+    end
+end
+
+local function async(func, ...)
+    _err(coroutine.resume(coroutine.create(func),...))
+end
+
+local function awaiting(queryid, ...)
+    if _awaiting[queryid] then
+        _err(coroutine.resume(_awaiting[queryid], ...))
+        _awaiting[queryid] = nil
+        return true
+    else
+        return false
+    end
+end
+
+local function await(queryid)
+    _awaiting[queryid] = coroutine.running()
+    return coroutine.yield()
+end
+
+-- end async/await section
 
 
+local function getName(username)
+    local displayName
+    local id = await(ll.RequestUserKey(username))
+    if uuid(id).istruthy then
+        displayName = await(ll.RequestDisplayName(id))
+    else
+        displayName = "not found"
+    end
+    ll.OwnerSay(username .. " is " .. displayName)
+end
 
-handling errors in coroutines
+local function getQuote()
+    local quote = await(ll.HTTPRequest("https://zenquotes.io/api/random",{},""))
+    local json = lljson.decode(quote)
+    ll.OwnerSay(`\n{json[1].q}\n{json[1].a}`)
+end
 
-Errors raised inside a coroutine do not automatically crash the main program. Instead, the coroutine stops and changes to the "dead" state, and the error can be caught and handled.
+function LLEvents.touch_start(event)
+    if events[1].getKey() == ll.GetOwner() then
+        async(getQuote)
+    end
+end
 
-When we call coroutine.resume(co, ...):
-	- returns true, results if successful
-	- returns false, errorMessage if an error occurred inside the coroutine
+function LLEvents.listen(channel,name,id,message)
+    local usernames = message:split(" ")
+    for _, username in usernames do
+        async(getName, username)
+    end
+end
 
-Please,open "Script 4 dataserver 2"
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+function LLEvents.dataserver(queryid, data)
+   if not awaiting(queryid,data) then  -- async/await
+        -- other requests
+   end
+end
 
-We have added the function _err() in lines 4-10 to add info to the error and to throw it.
+function LLEvents.http_response(request_id,status,metadata,body)
+   if not awaiting(request_id,body) then  -- async/await
+        -- other requests
+   end
+end
 
-We are adding info about the function that called our async/await functions, because it's not possible to get more info about the error in the coroutine.
+ll.Listen(1, "", ll.GetOwner(), "")</code></pre>
 
-And we are adding _err() to coroutine.resume() in lines 13 and 18.
+We have added the function `_err()` in lines 6-13 to add info to the error and to throw it.
+- We are adding info about the function that called our `async/await` functions.
+- And we are adding `_err()` to `coroutine.resume()` in lines 16 and 21.
 
-The "Script 5 dataserver and http_response" has the same modification.
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+### Other functions for coroutines
 
+**`coroutine.close( co )`**: permanently stops a coroutine that is currently paused (`"suspended"`) or has already finished or errored (`"dead"`) and puts it in `"dead"` state, allowing its resources to be cleaned up.
+- We use `coroutine.close()` to finish a coroutine before the function arrives to the end.
+- We can't close the function that is executing (that has status `"running"`), neither the function that has resumed this function (that has status "normal").
 
-more functions for coroutines
+`coroutine.close()` returns a boolean value:
+- `true` : the coroutine has been closed or was already closed (`"dead"`).
+- `false` and error message : the coroutine had thrown an error in the previous resume.
 
-coroutine.close()
+Calling `coroutine.close(co)` clears the coroutine's call stack, and if it previously crashed with an error, the first `coroutine.close(co)` returns `false, err`, while any subsequent call returns `true` (because the error state is cleared)
 
-coroutine.close( co ): permanently stops a coroutine that is currently paused ("suspended") or has already finished or errored ("dead") and puts it in "dead" state, allowing its resources to be cleaned up.
+**`coroutine.isyieldable()`** returns a boolean value:
+- `true` : if the coroutine can be paused (yielded).
+- `false` : if it can't be paused. 
 
-We use coroutine.close() to finish a coroutine before the function arrives to the end.
+Coroutines can't be paused inside metamethods (except `__iter` and `__tojson`).
 
-We can't close this function (that has status "running") that is executing, neither the function that has resumed this function (that has status "normal").
+### Wrapping coroutines
 
-coroutine.close() returns a boolean value:
-	- true : the coroutine has been closed or was already closed ("dead").
-	- false and error message : the coroutine had thrown an error in the previous resume.
+<pre class="language-slua line-numbers"><code class="language-slua">-- Wrapping v1
+local function numberGenerator()
+	for i = 1, 3 do
+		coroutine.yield(i)
+	end
+	return 4
+end
 
-calling `coroutine.close(co)` clears the coroutine's call stack, and if it previously crashed with an error, the first `coroutine.close(co)` returns `false, err`, while any subsequent call returns `true` (because the error state is cleared)
+local co = coroutine.create(numberGenerator)
 
-coroutine.isyieldable()
-
-coroutine.isyieldable() returns a boolean value:
-	- true : if the coroutine can be paused (yielded).
-	- false : if it can't be paused. 
-
-coroutines can't be paused inside metamethods (except `__iter` and `__tojson`).
-
-And finally let's see another improvement.
-
-"Script 19a wrap()".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+local success, value = coroutine.resume(co)
+print(value) -- > 1
+success, value = coroutine.resume(co)
+print(value) -- > 2
+success, value = coroutine.resume(co)
+print(value) -- > 3
+success, value = coroutine.resume(co)
+print(value) -- > 4
+success, value = coroutine.resume(co)
+print(value)  -- >   cannot resume dead coroutine</code></pre>
 
 Here we have a function absurdly used as a coroutine, just as an example.
+- It's an example of yielding with a parameter that is returned by `coroutine.resume()` in the main script.
+- To get each value we have to resume it, discard the success/error return, and print the value.
+- We could do it in one line, but still not very clean:
+  - <code class="language-slua">print( select(2, coroutine.resume(co)) )</code>
 
-It's an example of yielding with a parameter that is returned by coroutine.resume() in the main script.
+Let's see another way:
 
-To get each value we have to resume it, discard the success/error return, and print the value.
+<pre class="language-slua line-numbers"><code class="language-slua">-- Wrapping v2
+local function wrap(func)
+	local co = coroutine.create(func)
+	return function(...)
+		local results = table.pack(coroutine.resume(co, ...))
+		local success = results[1]
+		if success then
+			return table.unpack(results, 2, results.n)
+		else
+			local errorMessage = results[2]
+			error(errorMessage)
+		end
+	end
+end
 
-We could do it in one line, but still not very clean:
-	print( select(2, coroutine.resume(co)) )
+local generate = wrap(numberGenerator)
 
-Let's see another way.
+print(generate()) -- > 1
+print(generate()) -- > 2
+print(generate()) -- > 3
+print(generate()) -- > 4
+print(pcall(generate))  -- > false    cannot resume dead coroutine</code></pre>
 
-"Script 19b wrap()".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+With the function `wrap()`, lines 2-14, we wrap all the process in a closure.
+- We create the coroutine and return a closure with a variadic parameter, so the parameters passed to the closure are passed to the coroutine.
+- There are no parameters in this example. In case that `generate()` had parameters, these parameters would be passed to the function when resuming it.
+- We pack the values returned by the coroutine, check for errors, and return the values unpacking from the second one to the last one, or throw the error.
+- Now we can use it more easily, in lines 23-29.
 
-With the function   wrap()   , lines 1-13, we wrap all the process in a closure.
+And this is what **`coroutine.wrap()`** does:
 
-We create the coroutine and return a closure with a variadic parameter, so the parameters passed to the closure are passed to the coroutine.
+<pre class="language-slua line-numbers"><code class="language-slua">-- Warapping v3
+local generate = coroutine.wrap(numberGenerator)
 
-There are no parameters in this example. In case that generate() has parameters, these parameters would be passed to the function when resuming it.
+print(generate()) -- > 1
+print(generate()) -- > 2
+print(generate()) -- > 3
+print(generate()) -- > 4
+print(pcall(generate))  -- > false    cannot resume dead coroutine</code></pre>
 
-We pack the values returned by the coroutine, check for errors, and return the values unpacking from the second one to the last one, or throw the error.
-
-Now we can use it more easily, in lines 22-28.
-
-And this is what coroutine.wrap() does.
-
-"Script 19c wrap()".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
-
-We don't need to write a wrap() function, the coroutine library already has it.
-
-coroutine.wrap() returns a function, not a thread, we cannot pass it to coroutine.status() or coroutine.close().
-
-Like your manual wrapper, it propagates errors directly instead of returning `false, err`.
+We don't need to write a `wrap()` function, the coroutine library already has it.
+- `coroutine.wrap()` returns a function, not a thread, we cannot pass it to `coroutine.status()` or `coroutine.close()`.
+- Like our manual wrapper, it propagates errors directly instead of returning `false, err`.
