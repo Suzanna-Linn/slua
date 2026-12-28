@@ -87,8 +87,7 @@ First thing to do is to create the coroutine.
         -- paused here
         LLTimers:once(if processOn then 0.1 else 15, timing)
     end
-end
-</code></pre>
+end</code></pre>
 
 The function `timing()`:
 
@@ -254,7 +253,7 @@ Let's review the functions that we can use with coroutines.
 
 ### Status of coroutines
 
-- **`coroutine.status( thread )`**: returns the current status of a coroutine, as a string.
+- **`coroutine.status( thread )`** : returns the current status of a coroutine, as a string.
 
 The possible values are:
 - **`"running"`** : the coroutine is currently executing.
@@ -656,7 +655,7 @@ We have added the function `_err()` in lines 7-14 to add info to the error and t
 
 ### Other functions for coroutines
 
-**`coroutine.close( co )`**: permanently stops a coroutine that is currently paused (`"suspended"`) or has already finished or errored (`"dead"`) and puts it in `"dead"` state, allowing its resources to be cleaned up.
+**`coroutine.close( co )`** : permanently stops a coroutine that is currently paused (`"suspended"`) or has already finished or errored (`"dead"`) and puts it in `"dead"` state, allowing its resources to be cleaned up.
 - We use `coroutine.close()` to finish a coroutine before the function arrives to the end.
 - We can't close the function that is executing (that has status `"running"`), neither the function that has resumed this function (that has status `"normal"`).
 
@@ -678,14 +677,14 @@ Coroutines can't be paused inside metamethods (except `__iter` and `__tojson`).
 
 **`coroutine.finally( co, callback )`** registers a callback function on a coroutine that automatically runs when the coroutine reaches a terminal state—whether it returns normally, throws an unhandled error, or is closed with `coroutine.close`.
 - When `co` terminates, `callback` is invoked with a `status` string and any relevant result values:
-  - **`"finished"`:** `callback("finished", ...results)` — The coroutine returned normally. All return values are forwarded to the callback.
-  - **`"error"`:** `callback("error", err)` — The coroutine stopped due to an unhandled error. The error value is passed as the second argument.
-  - **`"cancelled"`:** `callback("cancelled")` — The coroutine was closed externally via `coroutine.close`. No extra arguments are passed.
+  - **`"finished"`** : `callback("finished", ...results)` — The coroutine returned normally. All return values are forwarded to the callback.
+  - **`"error"`** : `callback("error", err)` — The coroutine stopped due to an unhandled error. The error value is passed as the second argument.
+  - **`"cancelled"`** : `callback("cancelled")` — The coroutine was closed externally via `coroutine.close`. No extra arguments are passed.
 - Multiple callbacks: You can register multiple callbacks on the same coroutine (useful when independent systems observe the same task). They run in **LIFO** order (last registered, first called).
 - Synchronous execution: Callbacks fire once, right before `coroutine.resume()` or `coroutine.close()` returns to its caller.
 - Active coroutines only: `co` must be a coroutine created with `coroutine.create()` that has not already finished (registering on a `"dead"` coroutine throws an error).
 
-<pre class="language-sluab"><code class="language-sluab">-- tracking coroutine outcomes with coroutine.finally
+<pre class="language-slua line-numbers"><code class="language-slua">-- tracking coroutine outcomes with coroutine.finally
 local co = coroutine.create(function(x: number)
     coroutine.yield("working...")
     return x * 2
@@ -707,7 +706,7 @@ print(msg)                               -- Output: working...
 coroutine.resume(co)                     -- returns 42 and triggers finally
                                          -- Output: Done! Result:  42</code></pre>
 
-<pre class="language-sluab"><code class="language-sluab">-- automatic cleanup: closing a child coroutine when its parent stops
+<pre class="language-slua line-numbers"><code class="language-slua">-- automatic cleanup: closing a child coroutine when its parent stops
 local parent = coroutine.create(function()
     local child = coroutine.create(function()
         print("Child started")
@@ -741,15 +740,15 @@ end
 local co = coroutine.create(numberGenerator)
 
 local success, value = coroutine.resume(co)
-print(value) -- > 1
+print(value) --> 1
 success, value = coroutine.resume(co)
-print(value) -- > 2
+print(value) --> 2
 success, value = coroutine.resume(co)
-print(value) -- > 3
+print(value) --> 3
 success, value = coroutine.resume(co)
-print(value) -- > 4
+print(value) --> 4
 success, value = coroutine.resume(co)
-print(value)  -- >   cannot resume dead coroutine</code></pre>
+print(value)  -->   cannot resume dead coroutine</code></pre>
 
 Here we have a function absurdly used as a coroutine, just as an example.
 - It's an example of yielding with a parameter that is returned by `coroutine.resume()` in the main script.
@@ -776,11 +775,11 @@ end
 
 local generate = wrap(numberGenerator)
 
-print(generate()) -- > 1
-print(generate()) -- > 2
-print(generate()) -- > 3
-print(generate()) -- > 4
-print(pcall(generate))  -- > false    cannot resume dead coroutine</code></pre>
+print(generate()) --> 1
+print(generate()) --> 2
+print(generate()) --> 3
+print(generate()) --> 4
+print(pcall(generate))  --> false    cannot resume dead coroutine</code></pre>
 
 With the function `wrap()`, lines 2-14, we wrap all the process in a closure.
 - We create the coroutine and return a closure with a variadic parameter, so the parameters passed to the closure are passed to the coroutine.
@@ -793,11 +792,11 @@ And this is what **`coroutine.wrap()`** does:
 <pre class="language-slua line-numbers"><code class="language-slua">-- Wrapping v3
 local generate = coroutine.wrap(numberGenerator)
 
-print(generate()) -- > 1
-print(generate()) -- > 2
-print(generate()) -- > 3
-print(generate()) -- > 4
-print(pcall(generate))  -- > false    cannot resume dead coroutine</code></pre>
+print(generate()) --> 1
+print(generate()) --> 2
+print(generate()) --> 3
+print(generate()) --> 4
+print(pcall(generate))  --> false    cannot resume dead coroutine</code></pre>
 
 We don't need to write a `wrap()` function, the coroutine library already has it.
 - `coroutine.wrap()` returns a function, not a thread, we cannot pass it to `coroutine.status()` or `coroutine.close()`.
@@ -808,8 +807,8 @@ We don't need to write a `wrap()` function, the coroutine library already has it
 Quick reference of the functions in the `coroutine` library:
 
 **`coroutine.create( func )`**
-Creates a new coroutine from `func` (passed as a function reference, without `()`), without starting it.
-  - Returns: a `thread` reference in the `"suspended"` state.
+- Creates a new coroutine from `func` (passed as a function reference, without `()`), without starting it.
+- Returns: a `thread` reference in the `"suspended"` state.
 
 **`coroutine.resume( co, ... )`**
 - Starts or resumes the `"suspended"` coroutine `co`.
@@ -845,6 +844,6 @@ Creates a new coroutine from `func` (passed as a function reference, without `()
 **`coroutine.finally( co, callback )`**
 - Registers a callback function on the coroutine `co` that automatically runs when the coroutine reaches a terminal state—whether it returns normally, throws an unhandled error, or is closed with `coroutine.close`.
 - When `co` terminates, `callback` is invoked with a `status` string and any relevant result values:
-  - **`"finished"`:** `callback("finished", ...results)` — The coroutine returned normally. All return values are forwarded to the callback.
-  - **`"error"`:** `callback("error", err)` — The coroutine stopped due to an unhandled error. The error value is passed as the second argument.
-  - **`"cancelled"`:** `callback("cancelled")` — The coroutine was closed externally via `coroutine.close`. No extra arguments are passed.
+  - **`"finished"`** : `callback("finished", ...results)` — The coroutine returned normally. All return values are forwarded to the callback.
+  - **`"error"`** : `callback("error", err)` — The coroutine stopped due to an unhandled error. The error value is passed as the second argument.
+  - **`"cancelled"`** : `callback("cancelled")` — The coroutine was closed externally via `coroutine.close`. No extra arguments are passed.
