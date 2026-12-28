@@ -319,145 +319,156 @@ Is there a function to pause another coroutine?
 
 Let's go back to `coroutine.resume()` and `coroutine.yield()` to see more about them.
 
-We can use them to send values back and forth between the main thread (or resuming coroutine) and the yielding coroutine. We will see it in action in the next example.
+We can use them to send values back and forth between the main thread (or resuming coroutine) and the yielding coroutine. We will see it in action in next examples.
 
 1) Sending values to the coroutine:
-
-coroutine.resume( thread, ... ) : it needs the thread to resume, and, optionally, a parameter or group of parameters.
-
-When the coroutine starts these parameters are passed as parameters of the function.
-
-When the coroutine resumes the parameters are returned by coroutine.yield() in the resumed coroutine.
+- **`coroutine.resume( thread, ... )`** : it needs the thread to resume, and, optionally, a parameter or group of parameters.
+- When the coroutine starts these parameters are passed as parameters of the function.
+- When the coroutine resumes the parameters are returned by `coroutine.yield()` in the resumed coroutine.
 
 2) Sending values to the main routine:
-
-coroutine.yield( ... ): an optional parameter or group of parameters.
-
-These parameters are returned by coroutine.resume() in the main routine.
-
-When the coroutine finishes execution, if it returns values (with the command return), these values are returned by coroutine.resume() in the main routine.
+- **`coroutine.yield( ... )`** : an optional parameter or group of parameters.
+- These parameters are returned by `coroutine.resume()` in the main routine.
+- When the coroutine finishes execution, if it returns values (with the command `return`), these values are returned by `coroutine.resume()` in the main routine.
 
 The first value returned by coroutine.resume() is always a boolean status (`true` meaning no errors occurred, `false` if there was an error), followed by the yielded values (or returned values, when the coroutine finishes).
 
-Errors raised inside a coroutine do not automatically crash the main program. Instead, the coroutine stops and changes to the “dead” state. `coroutine.resume()` returns `false` and a second value with the error message.
+Errors raised inside a coroutine do not automatically crash the main program. Instead, the coroutine stops and changes to the `"dead"` state. `coroutine.resume()` returns `false` and a second value with the error message.
 
-
-COROUTINES WITH ASYNC REQUESTS
+### Coroutines with async requests
 
 Now let's study the situation where the coroutines are more useful in SL.
 
-We can use them to make asynchronous functions look like synchronous.
+We can use them to make asynchronous functions look like synchronous:
+<pre class="language-slua line-numbers"><code class="language-slua">-- dataserver v1
+local coGetName = nil
 
-"Script 3 dataserver 1".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+local function getName(username)
+    local id = coroutine.yield(ll.RequestUserKey(username))
+        -- paused before assigning a value to id, id will have the value sent with coroutine.resume()
+    local displayName = coroutine.yield(ll.RequestDisplayName(id))
+        -- paused before assigning a value to displayName, displayName will have the value sent with coroutine.resume()
+    ll.OwnerSay(displayName)
+end
 
-(viewing lines 1 to 16)
+function LLEvents.dataserver(queryid, data)
+    coroutine.resume(coGetName, data)
+end
 
-In this example we have a function, getName(), that takes a username and returns its display name.
+coGetName = coroutine.create(getName)
+coroutine.resume(coGetName, "suzannalinn")</code></pre>
 
-We use ll.RequestUserKey() and ll.RequestDisplayName() to be sure that it works also if the avatar is not in the region.
+In this example we have a function, `getName()`, that takes a username and returns its display name.
+- We use `ll.RequestUserKey()` and `ll.RequestDisplayName()` to be sure that it works also if the avatar is not in the region.
+- These functions are asynchronous, but we would like to get the value "immediately" as we request it.
 
-These functions are asynchronous, but we would like to get the value "immediately" as we request it.
+We can do it using coroutines. We will make a coroutine with `getName()` so we can yield and resume it to simulate synchronicity.
+- This doesn't speed things up, what it does is lets us keep all the functionality of a particular operation in one function instead of scattering it over a bunch of event handlers.
 
-We can do it using coroutines. We will make a coroutine with getName() so we can yield and resume it to simulate synchronicity.
+We start with a variable to store the thread, `coGetName`, in line 2.
 
-This doesn't speed things up, what it does is lets us keep all the functionality of a particular operation in one function instead of scattering it over a bunch of event handlers.
+In line 16 we create the coroutine, and in line 17 we start it.
+- Now we are using the thread as first parameter, as in the previous example, and also a second parameter, a username.
+- `coroutine.resume()` is starting the execution of the function, and this second parameter (and other parameters that could be after it) is passed to `getName()` into its parameter `username`.
 
-We start with a variable to store the thread, coGetName, in line 1.
+Now `getName()`, lines 4-10, is executing.
+- We call `ll.RequestUserKey()` with the username, and, immediately after this call, the function yields.
+- It is paused on the right side of the `=`, before assigning to the variable `id`.
 
-In line 15 we create the coroutine, and in line 16 we start it.
+Now `getName()` is paused, and the script is doing nothing, until the event dataserver is triggered with the answer to our request.
+- `dataserver`, lines 12-14, resumes the coroutine.
+- `coroutine.resume()` has the thread as always, and a second parameter, the data returned by the request.
+- This data that we are passing to `coroutine.resume()` is returned by `coroutine.yield()` in line 5.
 
-Now we are using the thread as first parameter, as in the previous example, and also a second parameter, a username.
+`getName()` resumes and assigns this value to `id`, and goes on.
+- So we have made `id = data` through coroutines.
 
-coroutine.resume() is starting the execution of the function, and this second parameter (and other parameters that could be after it) is passed to getName() into its parameter “username”.
+We do the same in line 7 for the display name.
 
-Now getName(), lines 3-9, is executing.
+### Implementing async/await
 
-We call ll.RequestUserKey() with the username, and, immediately after this call, the function yields.
+We are going to improve this script, to be able to make different requests at the same time, creating several coroutines, and keeping track of them all.
 
-It is paused on the right side of the =, before assigning to the variable id.
-
-Now getName() is paused, and the script is doing nothing, until the event dataserver is triggered with the answer to our request.
-
-dataserver, lines 11-13, resumes the coroutine.
-
-coroutine.resume() has the thread as always, and a second parameter, the data returned by the request.
-
-This data that we are passing to coroutine.resume() is returned by coroutine.yield() in line 4.
-
-getName() resumes and assigns this value to id, and goes on.
-
-So we have made   id = data  through coroutines.
-
-We do the same in line 6 for the display name.
-
-
-IMPLEMENTING ASYNC / AWAIT
-
-Now we are going to improve this script, to be able to make different requests at the same time, creating several coroutines, and keeping track of them all.
-
-We will simulate the behaviour of   async / await   in other languages like python or javascript.
+We will simulate the behaviour of `async / await` in other languages like python or javascript.
 
 "Script 4 dataserver 2".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- dataserver v2
 
-(viewing lines 1 to 39)
+-- start async/await section
 
-In script 4, in lines 1-24, we have new functions to manage the coroutines, we will see them later.
+local _awaiting = {}
 
-Let's see first what we have changed in the way to use the ll request functions, in lines 27-39.
+local function async(func, ...)
+    coroutine.resume(coroutine.create(func),...)
+end
 
-Line 39 replaces lines 15-16 in script 3.
+local function awaiting(queryid, ...)
+    if _awaiting[queryid] then
+        coroutine.resume(_awaiting[queryid], ...)
+        _awaiting[queryid] = nil
+        return true
+    else
+        return false
+    end
+end
 
-We pass the name of the function and its parameter to a function "async" that we will see later.
+local function await(queryid)
+    _awaiting[queryid] = coroutine.running()
+    return coroutine.yield()
+end
 
-In getName(), lines 27-31, we call a function "await", instead of "yield" in script 3, lines 3-9.
-
-In dataserver, lines 33-37, we call "awaiting" instead of "resume" in script 3, lines 11-13.
-
-We have moved all the coroutine stuff into the functions in lines 3-22, that we can reuse in other scripts.
-
-Let's study the coroutine stuff.
-
-In line 3 we have a table, _awaiting.
-
-In this table we will store the id's of all the requests. In this way we will be able to start several coroutines and resume the right one depending on the id received in dataserver.
-
-The name _awaiting starts with a _ (underscore) meaning that this variable (a table) is private. It's a Lua convention, the variable is as modifiable as any other, but it should prevent scripters from using it.
-
-async(), lines 5-7, creates and starts the coroutine. The ... parameters received by async() are passed to resume (that will pass them to the function) as they are.
-
-await(), lines 19-22, is called with the id returned by the request function.
-
-This query id is stored in the table _awaiting with the thread of this coroutine.
-
-await() has been called by getName() and is in its same thread.
-
-If we add another function that also calls await(), await() will get the thread of this other function.
-
-awaiting(), lines 9-17, is called by dataserver, line 34, with the id of the query.
-
-We can also make other requests in the traditional way, without async/await.
-
-awaiting() checks if the request is in the table, in line 10.
-
-If the request is there, it resumes the coroutine, line 11, passing the ... parameters received from dataserver (the variable data) that will be returned by yield.
-*** delete before: _awaiting[id] = nil 
-It deletes the request from the table and returns false.
-
-If the request was not in the table it returns true. This means that the id comes from a request made in the traditional way.
-
-We use this return value in dataserver, line 34, to add code to process other requests in line 35. If the request id has already been processed no need to check for it again.
+-- end async/await section
 
 
-EXAMPLE WITH DATASERVER AND HTTP_RESPONSE
+local function getName(username)
+    local id = await(ll.RequestUserKey(username))
+    local displayName = await(ll.RequestDisplayName(id))
+    ll.OwnerSay(displayName)
+end
 
-This is the final example, using it in a slightly more realistic way.
+function LLEvents.dataserver(queryid, data)
+   if not awaiting(queryid,data) then  -- async/await
+        -- other requests
+   end
+end
+
+async(getName, "suzannalinn")</code></pre>
+
+In this script, in lines 3-26, we have new functions to manage the coroutines, we will see them later.
+
+Let's see first what we have changed in the way to use the ll request functions, in lines 29-41.
+- Line 41 replaces lines 16-17 in script "dataserver v1".
+- We pass the name of the function and its parameter to a function `async` that we will see later.
+- In `getName()`, lines 29-33, we call a function `await`, instead of the `coroutine,yield()` in script "dataserver v1", lines 4-10.
+- In `dataserver`, lines 35-39, we call `awaiting` instead of `coroutine.resume()` in script "dataserver v1", lines 12-14.
+
+We have moved all the coroutine stuff into the functions in lines 5-24, that we can reuse in other scripts. Let's see it.
+
+In line 5 we have a table, `_awaiting`.
+- In this table we will store the id's of all the requests. This way we will be able to start several coroutines and resume the right one depending on the id received in dataserver.
+- The name `_awaiting` starts with a `_` (underscore) meaning that this variable (a table) is private. It's a Lua convention, the variable is as modifiable as any other, but it should prevent scripters from using it.
+
+`async()`, lines 7-9, creates and starts the coroutine. The `...` parameters received by `async()` are passed to `coroutine.resume()` (that will pass them to the function) as they are.
+
+`await()`, lines 21-24, is called with the id returned by the request function.
+- This query id is stored in the table `_awaiting` with the thread of this coroutine.
+- `await()` has been called by `getName()` and is in its same thread.
+- If we add another function that also calls `await()`, `await()` will get the thread of this other function.
+
+`awaiting()`, lines 11-19, is called by `dataserver`, line 36, with the id of the query.
+- We can also make other requests in the traditional way, without `async/await`.
+- `awaiting()` checks if the request is in the table, in line 12.
+- If the request is there, it resumes the coroutine, line 13, passing the `...` parameters received from dataserver (the variable `data`) that will be returned by `coroutine.yield()`.
+- It deletes the request from the table and returns `true`.
+- If the request was not in the table it returns `false`. This means that the id comes from a request made in the traditional way.
+- We use this return value in dataserver, line 36, to add code to process other requests in line 37. If the request id has already been processed no need to check for it again.
+
+### async/await with dataserver and http_response
+
+Another, more realistic, example:
 
 "Script 5 dataserver and http_response".
-<pre class="language-slua line-numbers"><code class="language-slua">
+<pre class="language-slua line-numbers"><code class="language-slua">-- dataserver and http_response
 </code></pre>
 
 Lines 1-24 are unchanged.
