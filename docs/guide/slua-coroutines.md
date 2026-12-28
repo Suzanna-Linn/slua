@@ -672,6 +672,62 @@ Calling `coroutine.close(co)` clears the coroutine's call stack, and if it previ
 
 Coroutines can't be paused inside metamethods (except `__iter` and `__tojson`).
 
+### Handling clean up
+
+`coroutine.finally` provides a simple, composable way to handle cleanup (such as closing child coroutines or releasing resources) and observe task completion without needing to wrap `coroutine.resume` or poll `coroutine.status`.
+
+**`coroutine.finally( co, callback )`** registers a callback function on a coroutine that automatically runs when the coroutine reaches a terminal state—whether it returns normally, throws an unhandled error, or is closed with `coroutine.close`.
+- When `co` terminates, `callback` is invoked with a `status` string and any relevant result values:
+  - **`"finished"`:** `callback("finished", ...results)` — The coroutine returned normally. All return values are forwarded to the callback.
+  - **`"error"`:** `callback("error", err)` — The coroutine stopped due to an unhandled error. The error value is passed as the second argument.
+  - **`"cancelled"`:** `callback("cancelled")` — The coroutine was closed externally via `coroutine.close`. No extra arguments are passed.
+- Multiple callbacks: You can register multiple callbacks on the same coroutine (useful when independent systems observe the same task). They run in **LIFO** order (last registered, first called).
+- Synchronous execution: Callbacks fire once, right before `coroutine.resume()` or `coroutine.close()` returns to its caller.
+- Active coroutines only: `co` must be a coroutine created with `coroutine.create()` that has not already finished (registering on a `"dead"` coroutine throws an error).
+
+<pre class="language-sluab"><code class="language-sluab">-- tracking coroutine outcomes with coroutine.finally
+local co = coroutine.create(function(x: number)
+    coroutine.yield("working...")
+    return x * 2
+end)
+
+coroutine.finally(co, function(status, ...)
+    if status == "finished" then
+        print("Done! Result:", ...)
+    elseif status == "error" then
+        print("Failed with:", ...)
+    elseif status == "cancelled" then
+        print("Task was cancelled")
+    end
+end)
+
+local ok, msg = coroutine.resume(co, 21) -- runs until yield
+print(msg)                               -- Output: working...
+
+coroutine.resume(co)                     -- returns 42 and triggers finally
+                                         -- Output: Done! Result:  42</code></pre>
+
+<pre class="language-sluab"><code class="language-sluab">-- automatic cleanup: closing a child coroutine when its parent stops
+local parent = coroutine.create(function()
+    local child = coroutine.create(function()
+        print("Child started")
+        coroutine.yield()
+        print("Child finished") -- never reached if parent is closed
+    end)
+
+    -- Close the child whenever the parent finishes, errors, or is cancelled
+    coroutine.finally(coroutine.running(), function()
+        coroutine.close(child)
+        print("Child cleaned up")
+    end)
+
+    coroutine.resume(child)
+    coroutine.yield()
+end)
+
+coroutine.resume(parent) -- Output: Child started
+coroutine.close(parent)  -- Output: Child cleaned up</code></pre>
+
 ### Wrapping coroutines
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- Wrapping v1
@@ -746,3 +802,49 @@ print(pcall(generate))  -- > false    cannot resume dead coroutine</code></pre>
 We don't need to write a `wrap()` function, the coroutine library already has it.
 - `coroutine.wrap()` returns a function, not a thread, we cannot pass it to `coroutine.status()` or `coroutine.close()`.
 - Like our manual wrapper, it propagates errors directly instead of returning `false, err`.
+
+### Summary
+
+Quick reference of the functions in the `coroutine` library:
+
+**`coroutine.create( func )`**
+Creates a new coroutine from `func` (passed as a function reference, without `()`), without starting it.
+  - Returns: a `thread` reference in the `"suspended"` state.
+
+**`coroutine.resume( co, ... )`**
+- Starts or resumes the `"suspended"` coroutine `co`.
+- Parameters `...`: passed as arguments to the function on the first call, or returned by `coroutine.yield()` on subsequent resumes.
+- Returns: `true` followed by any yielded or returned values if successful, or `false` followed by the error message if an error occurred inside the coroutine.
+
+**`coroutine.yield( ... )`**
+- Pauses the currently running coroutine and returns control to the routine that resumed it.
+- Parameters `...`: sent back as extra return values of `coroutine.resume()`.
+- Returns: any extra arguments passed to the next `coroutine.resume()`.
+
+**`coroutine.running()`**
+- Returns: the `thread` reference of the currently running coroutine, or `nil` when called from the main routine.
+
+**`coroutine.status( co )`**
+- Returns the current status of coroutine `co` as a string:
+  - `"running"`: currently executing (only when checking itself).
+  - `"suspended"`: paused (newly created or yielded) and ready to be resumed.
+  - `"normal"`: paused because it resumed another coroutine and is waiting for it.
+  - `"dead"`: finished executing, closed, or stopped due to an error (cannot be resumed).
+
+**`coroutine.close( co )`**
+- Permanently stops a `"suspended"` or `"dead"` coroutine, sets its status to `"dead"`, and clears its call stack (cannot be used on `"running"` or `"normal"` coroutines).
+- Returns: `true` if closed or already `"dead"`, or `false` and the error message if it had stopped due to an error (subsequent calls return `true`).
+
+**`coroutine.isyieldable()`**
+- Returns: `true` if the current coroutine can be paused with `coroutine.yield()`, or `false` if yielding is not allowed (such as inside metamethods other than `__iter` and `__tojson`).
+
+**`coroutine.wrap( func )`**
+- Creates a coroutine from `func` and wraps it in a callable function.
+- Returns: a `function` (not a `thread`) that resumes the coroutine each time it is called, returning yielded/returned values directly and raising errors directly instead of returning `false, err`. Because it returns a function, it cannot be used with `coroutine.status()` or `coroutine.close()`.
+
+**`coroutine.finally( co, callback )`**
+- Registers a callback function on the coroutine `co` that automatically runs when the coroutine reaches a terminal state—whether it returns normally, throws an unhandled error, or is closed with `coroutine.close`.
+- When `co` terminates, `callback` is invoked with a `status` string and any relevant result values:
+  - **`"finished"`:** `callback("finished", ...results)` — The coroutine returned normally. All return values are forwarded to the callback.
+  - **`"error"`:** `callback("error", err)` — The coroutine stopped due to an unhandled error. The error value is passed as the second argument.
+  - **`"cancelled"`:** `callback("cancelled")` — The coroutine was closed externally via `coroutine.close`. No extra arguments are passed.
