@@ -25,10 +25,10 @@ We will start with the less useful one, because it's easier to explain. As we lo
 local function longProcess()
     for i = 1, 25 do
         for j = 1, 25 do
-            ll.SetText(tostring(i.." "..j),vector(1,1,1),1)
+            ll.SetText(tostring(i .. " " .. j), vector(1, 1, 1), 1)
         end
     end
-    ll.SetText("",vector(0,0,0),0)
+    ll.SetText("", vector(0, 0, 0), 0)
 end
 
 function LLEvents.touch_start(events)
@@ -43,7 +43,7 @@ local function timing()
     LLTimers:once(15, timing)
 end
 
-ll.SetText("",vector(0,0,0),0)
+ll.SetText("", vector(0, 0, 0), 0)
 LLTimers:once(5, timing)</code></pre>
 
 Here we are doing two things: responding to touches and executing a long process from time to time. Let's imagine that each of them does something useful.
@@ -109,12 +109,12 @@ And now we have passed the talking stick, `timing()` is paused in line 29.
     processOn = true
     for i = 1, 25 do
         for j = 1, 25 do
-            ll.SetText(tostring(i.." "..j),vector(1,1,1),1)
+            ll.SetText(tostring(i .. " " .. j), vector(1, 1, 1), 1)
         end
         coroutine.yield()
         -- paused here
     end
-    ll.SetText("",vector(0,0,0),0)
+    ll.SetText("", vector(0, 0, 0), 0)
     processOn = false
 end</code></pre>
 
@@ -164,16 +164,16 @@ We have passed the talking stick again, and `timing()` is frozen in line 33.
     processOn = true
     for i = 1, 25 do
         for j = 1, 25 do
-            ll.SetText(tostring(i.." "..j),vector(1,1,1),1)
+            ll.SetText(tostring(i .. " " .. j), vector(1, 1, 1), 1)
         end
         coroutine.yield()
         -- paused here
     end
-    ll.SetText("",vector(0,0,0),0)
+    ll.SetText("", vector(0, 0, 0), 0)
     processOn = false
 end</code></pre>
 
-The function longProcess(), resuming in line 12:
+The function `longProcess()`, resuming in line 12:
 
 `longProcess()` resumes where it paused, it does another external loop with a full internal loop and pauses again.
 
@@ -203,110 +203,121 @@ After `longProcess()` has ended, `timing()` has the talking stick in line 33.
 
 When the 15 seconds pass, `processOn` will be false, so `timing()` will create a new coroutine in line 27 (instead of trying to resume the finished one, which is not possible).
 
-FUNCTIONS WITH COROUTINES
+The full script of this example:
+<pre class="language-slua line-numbers"><code class="language-slua">-- Long Process v2
+local processOn = false
+local coLongProcess = nil
+
+local function longProcess()
+    processOn = true
+    for i = 1, 25 do
+        for j = 1, 25 do
+            ll.SetText(tostring(i .. " " .. j), vector(1, 1, 1), 1)
+        end
+        coroutine.yield()
+        -- paused here
+    end
+    ll.SetText("", vector(0, 0, 0), 0)
+    processOn = false
+end
+
+function LLEvents.touch_start(events)
+    for _, ev in events do
+        local toucher = ev:getKey()
+        ll.RegionSayTo(toucher, 0, "Hello " .. ll.GetDisplayName(toucher))
+    end
+end
+
+local function timing()
+    if not processOn then
+        coLongProcess = coroutine.create(longProcess)
+        coroutine.resume(coLongProcess)
+        -- paused here
+        LLTimers:once(0.1, timing)
+    else
+        coroutine.resume(coLongProcess)
+        -- paused here
+        LLTimers:once(if processOn then 0.1 else 15, timing)
+    end
+end
+
+ll.SetText("", vector(0, 0, 0), 0)
+LLTimers:once(5, timing)</code></pre>
+
+### Functions with coroutines
 
 Let's review the functions that we can use with coroutines.
+- **`coroutine.create( function )`** : makes a new coroutine and returns a reference, a thread, to it.
+- **`coroutine.resume( thread )`** : starts or resumes a coroutine.
+- **`coroutine.yield()`** : pauses a coroutine.
+- **`coroutine.running()`** : returns the reference, the thread, of the currently running coroutine, or nil when the main routine is the one running.
 
-coroutine.create( function ) : makes a new coroutine and returns a reference, a thread, to it.
+### Status of coroutines
 
-coroutine.resume( thread ): starts or resumes a coroutine.
-
-coroutine.yield(): pauses a coroutine.
-
-coroutine.running(): returns the reference, the thread, of the currently running coroutine, or nil when the main routine is the one running.
-
-
-STATUS OF COROUTINES
-
-coroutine.status( thread ): returns the current status of a coroutine, as a string.
+- **`coroutine.status( thread )`**: returns the current status of a coroutine, as a string.
 
 The possible values are:
-	- "running" : the coroutine is currently executing.
-	- "suspended" : the coroutine is paused (has not started yet, or has yielded).
-	- "dead" : the coroutine has finished executing.
-	- "normal" : the coroutine has resumed another coroutine, and is paused waiting for it.
+- **`"running"`** : the coroutine is currently executing.
+- **`"suspended"`** : the coroutine is paused (has not started yet, or has yielded).
+- **`"dead"`** : the coroutine has finished executing.
+- **`"normal"`** : the coroutine has resumed another coroutine, and is paused waiting for it.
 
 However, not all statuses are possible in every context. Let's break this down into three main cases:
 
 1) Asking for the status of the coroutine itself:
-
-If a coroutine checks its own status, we always get "running" and nothing else. Asking for the status of the own thread the only possible status is "running".
-
-If the coroutine was not running, the call to coroutine.status() would not be executed. If the coroutine is not running, its code is not executed.
-
-If we ask for the status of another thread, we never get "running". Only one coroutine is running, and it's the one that is executing coroutine.status().
+- If a coroutine checks its own status, we always get `"running"` and nothing else. Asking for the status of the own thread the only possible status is `"running"`.
+- If the coroutine was not running, the call to `coroutine.status()` would not be executed. If the coroutine is not running, its code is not executed.
+- If we ask for the status of another thread, we never get `"running"`. Only one coroutine is running, and it's the one that is executing `coroutine.status()`.
 
 2) Asking for the status of another coroutine:
+- We will get `"suspended"` or `"dead"`.
+- `"suspended"` means that the coroutine is paused, because it has not started or it has yielded. A `"suspended"` coroutine is frozen until it is resumed.
+- `"dead"` means that the coroutine has finished its execution, it has reached the end of the function (or stopped due to an error).
 
-We will get "suspended" or "dead".
+In the previous script "Long Process v2", the status of `coLongProcess` is:
+- inside the function `longProcess()` : `"running"`
+- in the main routine:
+  - since it is created in line 27, until it finishes (while `processOn` is `true`) in line 34: `"suspended"`.
+  - when it has finished (and `processOn` is `false`) in line 34: `"dead"`.
 
-"suspended" means that the coroutine is paused, because it has not started or it has yielded. A "suspended" coroutine is frozen until it is resumed.
-
-"dead" means that the coroutine has finished its execution, it has reached the end of the function (or stopped due to an error).
-
-In the script, the status of   coLongProcess  is:
-	- inside the function   longProcess()   : "running"
-	- in the main routine: 
-		- since it is created in line 26, until it finishes (while processOn is true) in line 33: "suspended"
-		- when it has finished (and processOn is false) in line 33: "dead"
-
-Only coroutines with the status "suspended" can be resumed.
-
-Once a coroutine is dead, it cannot be resumed again; to run it again, we must create a new one with `coroutine.create()`.
+Only coroutines with the status `"suspended"` can be resumed.
+- Once a coroutine is dead, it cannot be resumed again; to run it again, we must create a new one with `coroutine.create()`.
 
 3) Asking for the status of the coroutine that has resumed this coroutine (if it was resumed by a coroutine, not the main routine)
-
-The status is always "normal".
-
-The resuming coroutine can't be "running", because this coroutine is.
-
-It can't be "dead", because it has resumed this coroutine. Even if "end", the end of function, is right after "resume", it is paused between "resume" and "end".
-
-The resuming coroutine is paused until this coroutine yields. The resuming one can't be resumed by this one.
-
-So the status can't be "suspended", because it means that the coroutine can be resumed. It needs a different status "normal".
+- The status is always `"normal"`.
+- The resuming coroutine can't be `"running"`, because this coroutine is.
+- It can't be `"dead"`, because it has resumed this coroutine. Even if `end`, the end of function, is right after `coroutine.resume()`, it is paused between `coroutine.resume()` and `end`.
+- The resuming coroutine is paused until this coroutine yields. The resuming one can't be resumed by this one.
+- So the status can't be `"suspended"`, because it means that the coroutine can be resumed. It needs a different status `"normal"`.
 
 In short:
+- Checking this coroutine itself: always `"running"`.
+- Checking the coroutine that resumed this coroutine: always `"normal"`.
+- Checking for any other coroutine: `"suspended"` if it is paused, `"dead"` if it has finished.
+- Only `"suspended"` routines can be resumed.
+- The status right after a coroutine is created, with `coroutine.create()`, is `"suspended"`.
 
-Checking this coroutine itself: always "running".
-
-Checking the coroutine that resumed this coroutine: always "normal".
-
-Checking for any other coroutine: "suspended" if it is paused, "dead" if it has finished.
-
-Only "suspended" routines can be resumed.
-
-The status right after a coroutine is created, with coroutine.create(), the status is "suspended".
-
-So coroutine.status() can give:
-
-running: when the call is from this thread itself.
-
-normal: when the call is from a child thread (the referenced thread is currently waiting inside coroutine.resume() for this child to yield or finish).
-
-suspended: when called from any other thread on a coroutine that hasn't started yet or yielded with coroutine.yield() (meaning it is waiting to be resumed).
-
-dead: when the call is from anywhere on a coroutine that has already finished.
+So `coroutine.status()` can give:
+- `"running"`: when the call is from this thread itself.
+- '"normal"`: when the call is from a child thread (the referenced thread is currently waiting inside `coroutine.resume()` for this child to yield or finish).
+- `"suspended"`: when called from any other thread on a coroutine that hasn't started yet or yielded with `coroutine.yield()` (meaning it is waiting to be resumed).
+- `"dead:"` when the call is from anywhere on a coroutine that has already finished.
 
 We can't use `coroutine.status(coroutine.running())` in the main thread, because `coroutine.running()` returns `nil` instead of a thread.
 
-MORE ABOUT FUNCTIONS WITH COROUTINES
+### More functions with coroutines
 
 Are we missing some functions?
 
 How can we get the thread of this coroutine itself?
-
-With coroutine.running().
-
-Only one coroutine is running at a time. If this coroutine can execute code (calling coroutine.running), it means that it is the running one.
-
-All coroutines can call   coroutine.running()   because they will call it when they are executing, and at that moment each one will be the running one.
+- With `coroutine.running()`.
+- Only one coroutine is running at a time. If this coroutine can execute code (calling `coroutine.running()`), it means that it is the running one.
+- All coroutines can call `coroutine.running()` because they will call it when they are executing, and at that moment each one will be the running one.
 
 Is there a function to pause another coroutine?
+- No, because the only coroutine that can execute and call functions is the one that is running. It can't pause another coroutine because all the other ones are already paused. It only can pause itself with `coroutine.yield()`.
 
-No, because the only coroutine that can execute and call functions is the one that is running. It can't pause another coroutine because all the other ones are already paused. It only can pause itself with coroutine.yield().
-
-Let's go back to coroutine.resume() and coroutine.yield() to study more about them.
+Let's go back to `coroutine.resume()` and `coroutine.yield()` to see more about them.
 
 We can use them to send values back and forth between the main thread (or resuming coroutine) and the yielding coroutine. We will see it in action in the next example.
 
