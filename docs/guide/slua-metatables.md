@@ -31,7 +31,7 @@ Let's start with two of the more commonly used metamethods: `__index` and `__new
 **`__newindex`**
 - It controls what happens when we try to assign a value to a key that doesn’t exist in a table.
 - If it is defined in the metatable, SLua doesn't store the value in the table directly but it calls the `__newindex` function, letting us intercept or redirect that write.
-- If we assign `__newindex` to a table, the value will be written to this table.
+- If we assign a table to `__newindex`, the value will be written to this table.
 - `__newindex` would be like an event "on_new_key".
 
 Reviewing:
@@ -41,7 +41,7 @@ Reviewing:
 To make SLua call metamethods like `__index` or `__newindex` when something happens to a table, we need to attach a metatable to it.
 
 We do this using the global function `setmetatable()` :
-- <code class="language-slua">setmetatable( myTab, myMetaTab )</code>
+- <code class="language-slua">setmetatable( myTab, myMetatab )</code>
 - Whenever we try to access `myTab` in a way that triggers a metamethod, SLua will look inside `myMetatab` to see how to handle it.
 - Reviewing:
   - `myTab` holds our regular data.
@@ -55,7 +55,7 @@ Let's use a metatable to make a table to be read-only, like this enumeration of 
 
 We can use `__newindex` to avoid more keys being added.
 
-But there aren't metamethods called when a key is modified or deleted. We will need to be more creative.
+But there aren't metamethods called when a key is modified or deleted (`__newindex` only fires when a key is missing; if the key already exists in the table, SLua updates or deletes it directly without asking the metatable). We will need to be more creative.
 
 The only table that will call `__newindex` whatever we do to change its data is the empty table, `{}`.
 
@@ -84,7 +84,7 @@ Let's start in line 12.
 By the way, do you see anything strange in line 12?
 - We always call a function with the parameters between parentheses, and there are no `()` here.
 - In the case that the function has only one parameter that is a table literal, the parentheses are not needed.
-- This is done for a cleaner look, to avoid `({` and `})`.It's optional, you can write it with parentheses if you prefer.
+- This is done for a cleaner look, to avoid `({` and `})`. It's optional, you can write it with parentheses if you prefer.
 
 Now let's see `constantTable()`, lines 2-10
 - We are creating the metatable, with the name `mt` and assigning it in line 9.
@@ -96,7 +96,7 @@ Now let's see `constantTable()`, lines 2-10
 But we need to read the values of SEASONS, and it is empty.
 - We solve it with `__index`, in line 4, that is the table `data`.
 - When we read any key from `SEASONS`, `__index` will be called, and the value will be read from the table `data`.
-- Note that the data table, out of the function, is anonymous. Once it is created, the only way to access it is through `SEASONS`.
+- Note that because we passed the table literal directly to `constantTable{...}` without storing it in a variable first, nothing outside the function holds a reference to data. Once it is created, the only way to access it is through `SEASONS`.
 - We can't bypass the read only feature by writing directly to it after `constantTable()` is called.
 
 The table `SEASONS` is the empty table that we return in line 9 with the metatable added to it.
@@ -129,18 +129,18 @@ end
 
 local SEASONS = constantTable{ WINTER = 1, SPRING = 2, SUMMER =3, AUTUMN = 4 }
 
-SEASONS["WINTER"] = 5  --> Not allowed to set WINTER (1) to 5
+SEASONS["WINTER"] = 5  --> Not allowed to set key WINTER (1) to 5
 SEASONS["WINTER"] = nil  --> Not allowed to delete key WINTER (1)
 SEASONS["DUSKHOLLOW"] = 5   --> Not allowed to add key DUSKHOLLOW (nil) with 5
 print(SEASONS.WINTER)  --> 1
 
---[[ with __metatable = nil
+--[[ without __metatable
 local datatab = getmetatable(SEASONS).__index
 datatab.WINTER = 5
 print(SEASONS.WINTER)  --> 5
 ]]
 
-print(getmetatable(SEASONS))  --> Not allowed to acces the metatable</code></pre>
+print(getmetatable(SEASONS))  --> Not allowed to access the metatable</code></pre>
 
 Now `__newindex`, lines 5-17 is more talkative.
 - We check if the key exists, and what is the value, to see what is intended to be done and write a suitable message.
@@ -150,11 +150,12 @@ And the previous script had a problem. We still could find a way to modify the t
 
 With the global function `getmetatable()` and the key `__index`, we can get the table with the data:
 - <code class="language-slua">datatab = getmetatable(SEASONS).__index</code>
-- `datatab`, with the seasons data, has no metatable (the metatable is linked to the empty table that we return in line 19) and we can modify it, as we can see in the tests in lines 31-33.
+- `datatab`, with the seasons data, has no metatable (the metatable is linked to the empty table that we return in line 20) and we can modify it, as we can see in the tests in lines 31-33.
 - The lines are commented in the script because we have already solved it.
 
-In line 17 we are using another metamethod: `__metatable`.
-- `__metatable` is called by `getmetatable()`, and `getmetatable()` returns, instead of the metatable, whatever is assigned to `__metatable`.
+In line 18 we are using another metamethod: `__metatable`.
+- `__metatable` is accesses by `getmetatable()`, and `getmetatable()` returns, instead of the metatable, whatever is assigned to `__metatable`.
+- if `__metatable` is set the metatable is blocked, calling `setmetatable(SEASONS, ...)` to overwrite or remove the metatable will throw an error.
 
 We can see it in line 36. It's a string, so if we try to get `__index` from it, we will get `nil`.
 
@@ -194,12 +195,12 @@ There is a better way:
 with `:` (colon) instead of `.` (point).
 
 The : (colon) tells SLua to add fruits as the first parameter when calling the function:
-- <code class="language-slua">something:someFunction(someParam)</code>   ===>>>  <code class="language-slua">something.someFunction(something,someParam)</code>
+- <code class="language-slua">something:someFunction(someParam)</code>   ==>>  <code class="language-slua">something.someFunction(something,someParam)</code>
 
 We can do it a bit more complete:
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- extended table 2
-	local TABLE_TYPES = { ARRAY = 1, DICT = 2, MIX = 3 }
+local TABLE_TYPES = { ARRAY = 1, DICT = 2, MIX = 3 }
 
 local function xTable(data)
 
@@ -269,7 +270,7 @@ Now the functions in the extended table can come from our table of functions `fn
 And a final improvement:
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- extended table 3
-	local TABLE_TYPES = { ARRAY = 1, DICT = 2, MIX = 3 }
+local TABLE_TYPES = { ARRAY = 1, DICT = 2, MIX = 3 }
 
 local function xTable(data)
 
@@ -323,15 +324,15 @@ local fruits = xTable{ "apple", "banana", "lemon", "orange" }
 fruits.insert(fruits, "pear")
 fruits:insert("melon")
 
-print(fruits:length())  -- > 6
-print(#fruits)  -- > 6
-print(fruits:tableType())  -- > 1
+print(fruits:length())  --> 6
+print(#fruits)  --> 6
+print(fruits:tableType())  --> 1
 
 fruits["key111"] = 111
 
-print(fruits:length())  -- > 7
-print(#fruits)  -- > 7
-print(fruits:tableType())  -- > 3</code></pre>
+print(fruits:length())  --> 7
+print(#fruits)  --> 7
+print(fruits:tableType())  --> 3</code></pre>
 
 Instead of `:length()` we could use `#`.
 
