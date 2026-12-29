@@ -45,120 +45,124 @@ We do this using the global function `setmetatable()` :
 - Whenever we try to access `myTab` in a way that triggers a metamethod, SLua will look inside `myMetatab` to see how to handle it.
 - Reviewing:
   - `myTab` holds our regular data.
-	- `myMetatab` holds special behavior.
-	- `setmetatable()` links them together.
+  - `myMetatab` holds special behavior.
+  - `setmetatable()` links them together.
 
-A CONSTANT (READ-ONLY) TABLE
+## A constant (read-only) table
 
 Let's use a metatable to make a table to be read-only, like this enumeration of seasons:
-	SEASONS = { WINTER = 1, SPRING = 2, SUMMER = 3, AUTUMN = 4 }
+- <code class="language-slua">SEASONS = { WINTER = 1, SPRING = 2, SUMMER = 3, AUTUMN = 4 }</code>
 
-We can use __newindex to avoid more keys being added.
+We can use `__newindex` to avoid more keys being added.
 
-But there aren't metamethods called when a key is modified or deleted.
+But there aren't metamethods called when a key is modified or deleted. We will need to be more creative.
 
-We will need to be more creative.
+The only table that will call `__newindex` whatever we do to change its data is the empty table, `{}`.
 
-The only table that will call __newindex whatever we do to change its data is the empty table, {}.
+<pre class="language-slua line-numbers"><code class="language-slua">-- constant table 1
+local function constantTable(data)
+    local mt = {
+        __index = data,
+        __newindex = function(t, key, value)
+            print("Not allowed")
+        end
+    }
+    return setmetatable({}, mt)
+end
 
-"Script constant table 1".
+local SEASONS = constantTable{ WINTER = 1, SPRING = 2, SUMMER =3, AUTUMN = 4 }
 
-(viewing lines 1 to 16)
+SEASONS["WINTER"] = 5  --> Not allowed
+SEASONS["WINTER"] = nil  --> Not allowed
+SEASONS["DUSKHOLLOW"] = 5   --> Not allowed
+print(SEASONS.WINTER)  --> 1</code></pre>
 
-Let's start in line 11.
+Let's start in line 12.
+- We are making a table `SEASONS`, with our function `constantTable()` that returns a read-only table.
+- `SEASONS` has an enumeration of the seasons, and the script can't modify it, as we can see in the tests in lines 14-17.
 
-(viewing lines 11 to 16)
+By the way, do you see anything strange in line 12?
+- We always call a function with the parameters between parentheses, and there are no `()` here.
+- In the case that the function has only one parameter that is a table literal, the parentheses are not needed.
+- This is done for a cleaner look, to avoid `({` and `})`.It's optional, you can write it with parentheses if you prefer.
 
-We are making a table SEASONS, with our function constantTable() that returns a read-only table.
-
-SEASONS has an enumeration of the seasons, and the script can't modify it, as we can see in the tests in lines 13-16.
-
-By the way, do you see anything strange in line 11?
-
-We always call a function with the parameters between parentheses, and there are no () here.
-
-In the case that the function has only one parameter that is a table literal, the parentheses are not needed.
-
-This is done for a cleaner look, to avoid ({ and }).It's optional, you can write it with parentheses if you prefer.
-
-It also works if the function has only one parameter that is a string literal:
-	ll.OwnerSay "Hello"
-
-Now let's see constantTable(), lines 1-9
-
-(viewing lines 1 to 9)
-
-We are creating the metatable, with the name mt and assigning it in line 8.
-
-But we are not assigning it to "data", the table that has the seasons.
-
-We are assigning the metatable to a new, empty, table, and returning this empty table with the metatable linked to it.
-
-This means that SEASONS is an empty table.
-
-Being empty, any key that we write to it will call __newindex, lines 4-6, which is a function that prints a message.
+Now let's see `constantTable()`, lines 2-10
+- We are creating the metatable, with the name `mt` and assigning it in line 9.
+- But we are not assigning it to `data`, the table that has the seasons.
+- We are assigning the metatable to a new, empty, table, and returning this empty table with the metatable linked to it.
+- This means that `SEASONS` is an empty table.
+- Being empty, any key that we write to it will call `__newindex`, lines 5-7, which is a function that prints a message.
 
 But we need to read the values of SEASONS, and it is empty.
+- We solve it with `__index`, in line 4, that is the table `data`.
+- When we read any key from `SEASONS`, `__index` will be called, and the value will be read from the table `data`.
+- Note that the data table, out of the function, is anonymous. Once it is created, the only way to access it is through `SEASONS`.
+- We can't bypass the read only feature by writing directly to it after `constantTable()` is called.
 
-We solve it with __index, in line 3, that is the table "data".
+The table `SEASONS` is the empty table that we return in line 9 with the metatable added to it.
+- `constantTable()` returns an empty table, that will stay empty, with its metatable that indexes it to the data that we have passed to the function.
+- The objective is to have a table that can't be modified.
 
-When we read any key from SEASONS, __index will be called, and the value will be read from the table "data".
+Let's look at an improved version of it:
 
-Note that the data table is anonymous. Once it is created, the only way to access it is through SEASONS.
+<pre class="language-slua line-numbers"><code class="language-slua">-- constant table 2
+local function constantTable(data)
+    local mt = {
+        __index = data,
+        __newindex = function(t, key, value)
+            if value == nil then
+              if data[key] ~= nil then
+                print(`Not allowed to delete key {key} ({data[key]})`)
+              end
+            else
+              if data[key] ~= nil then
+                print(`Not allowed to set key {key} ({data[key]}) to {value}`)
+              else
+                print(`Not allowed to add key {key} ({data[key]}) with {value}`)
+              end
+            end
+        end,
+        __metatable = "Not allowed to access the metatable"
+    }
+    return setmetatable({}, mt)
+end
 
-We can't bypass the read only feature by writing directly to it after constantTable() is called.
+local SEASONS = constantTable{ WINTER = 1, SPRING = 2, SUMMER =3, AUTUMN = 4 }
 
-The table SEASONS is the empty table that we return in line 8 with the metatable added to it.
+SEASONS["WINTER"] = 5  --> Not allowed to set WINTER (1) to 5
+SEASONS["WINTER"] = nil  --> Not allowed to delete key WINTER (1)
+SEASONS["DUSKHOLLOW"] = 5   --> Not allowed to add key DUSKHOLLOW (nil) with 5
+print(SEASONS.WINTER)  --> 1
 
-constantTable() returns an empty table, that will stay empty, with its metatable that indexes it to the data that we have passed to the function.
+--[[ with __metatable = nil
+local datatab = getmetatable(SEASONS).__index
+datatab.WINTER = 5
+print(SEASONS.WINTER)  --> 5
+]]
 
-The objective is to have a table that can't be modified
+print(getmetatable(SEASONS))  --> Not allowed to acces the metatable</code></pre>
 
-Let's look at an improved version of it.
-
-"Script constant table 2".
-
-(viewing lines 1 to 35)
-
-Now __newindex, lines 4-16 is more talkative
-
-(viewing lines 4 to 16)
-
-We check if the key exists, and what is the value, to see what is intended to be done and write a suitable message.
-
-Look at the strings in the print() functions. Instead of " (double quotes) they use ` (backticks, ascii code 96).
-
-Inside backticks, whatever is between { and } is interpreted as code. It can be variables or expressions.
-
-We can see the tests in lines 24-27.
-
-(viewing lines 22 to 27)
+Now `__newindex`, lines 5-17 is more talkative.
+- We check if the key exists, and what is the value, to see what is intended to be done and write a suitable message.
+- We can see the tests in lines 23-28.
 
 And the previous script had a problem. We still could find a way to modify the table.
 
-With the global function   getmetatable()  and the key __index, we can get the table with the data:
-	datatab = getmetatable(SEASONS).__index
+With the global function `getmetatable()` and the key `__index`, we can get the table with the data:
+- <code class="language-slua">datatab = getmetatable(SEASONS).__index</code>
+- `datatab`, with the seasons data, has no metatable (the metatable is linked to the empty table that we return in line 19) and we can modify it, as we can see in the tests in lines 31-33.
+- The lines are commented in the script because we have already solved it.
 
-datatab, with the seasons data, has no metatable (the metatable is linked to the empty table that we return in line 18) and we can modify it, as we can see in the tests in lines 30-32.
+In line 17 we are using another metamethod: `__metatable`.
+- `__metatable` is called by `getmetatable()`, and `getmetatable()` returns, instead of the metatable, whatever is assigned to `__metatable`.
 
-(viewing lines 30 to 32)
-
-The lines are commented in the script because we have already solved it.
-
-In line 17 we are using another metamethod:   __metatable.
-
-(viewing lines 17 to 17)
-
-__metatable is called by   getmetatable()  , and   getmetatable()   returns, instead of the metatable, whatever  is assigned to __metatable.
-
-We can see it in line 35. It's a string, so if we try to get __index from it, we will get nil.
-
-(viewing lines 35 to 35)
-
+We can see it in line 36. It's a string, so if we try to get `__index` from it, we will get `nil`.
 
 AN EXTENDED TABLE WITH MORE FUNCTIONS
 
 "Script extended table 1".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
 
 (viewing lines 1 to 14)
 
@@ -197,6 +201,8 @@ The : (colon) tells SLua to add fruits as the first parameter when calling the f
 We can do it a bit more complete.
 
 "Script extended table 2".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
 
 (viewing lines 1 to 55)
 
@@ -225,6 +231,8 @@ If the function exists in "fn", we return it, otherwise we return the function f
 And a final improvement.
 
 "Script extended table 3".
+<pre class="language-slua line-numbers"><code class="language-slua">
+</code></pre>
 
 (viewing lines 1 to 63)
 
