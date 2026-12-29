@@ -268,42 +268,90 @@ Now the functions in the extended table can come from our table of functions `fn
 
 And a final improvement:
 
-"Script extended table 3".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- extended table 3
+	local TABLE_TYPES = { ARRAY = 1, DICT = 2, MIX = 3 }
 
-(viewing lines 1 to 63)
+local function xTable(data)
 
-Instead of :length() we could use #.
+  local fn = {
+      
+    length = function(t)
+      local count = 0
+      for _ in pairs(t) do
+        count += 1
+      end
+      return count
+    end,
+    
+    tableType = function(t)
+      -- local arrayLen = #t
+      -- local dictLen = t:length()
+      local arrayLen = rawlen(t)
+      local dictLen = #t
+      if arrayLen == dictLen then
+        return TABLE_TYPES.ARRAY
+      elseif arrayLen == 0 then
+        return TABLE_TYPES.DICT
+      else
+        return TABLE_TYPES.MIX
+      end
+    end
+    
+  }
+  
+  local mt = {
+      
+    __index = function(t,k)
+      if fn[k] then
+        return fn[k]
+      else
+        return table[k]
+      end
+    end,
+    
+    __len = function(t)
+        return t:length()
+    end
+    
+  }
+  
+  return setmetatable(data, mt)
+end
 
-There is a metamethod for it,   __len,  that is called when we use # with the table.
+local fruits = xTable{ "apple", "banana", "lemon", "orange" }
 
-(viewing lines 31 to 45)
+fruits.insert(fruits, "pear")
+fruits:insert("melon")
 
-We have added it in the metatable, in lines 41-43. We call our function   length()   and return its value.
+print(fruits:length())  -- > 6
+print(#fruits)  -- > 6
+print(fruits:tableType())  -- > 1
 
-The operator # will return this length as the length of the table.
+fruits["key111"] = 111
 
-But now our function tableType() is not working, it always says that the table is an array.
+print(fruits:length())  -- > 7
+print(#fruits)  -- > 7
+print(fruits:tableType())  -- > 3</code></pre>
 
-Why?
+Instead of `:length()` we could use `#`.
 
-Because tableType() uses # to get the length of an array table to  compare it with length():
-	arrayLen = #t
-	dictLen = t:length()
-now both are the same, because # calls length().
+There is a metamethod for it, `__len`, that is called when we use `#` with the table.
+- We have added it in the metatable, in lines 42-44. We call our function `length()` and return its value.
+- The operator `#` will return this length as the length of the table.
 
-(viewing lines 15 to 27)
+But now our function `tableType()` is not working, it always says that the table is an array. Why?
 
-We solve it using the function rawlen() in line 18.
+Because `tableType()` uses `#` to get the length of an array table to compare it with `length()`:
+- <code class="language-slua">arrayLen = #t</code> and <code class="language-slua">dictLen = t:length()</code>  
+Now both are the same, because `#` calls `length()`.
 
-rawlen() returns the length of the table without calling   __len.
-
-And, we use # in line 19, that now is calling length().
+We solve it using the function `rawlen()` in line 19.
+- `rawlen()` returns the length of the table without calling `__len`.
+- And, we use `#` in line 20, that now is calling `length()`.
 
 SLua has these "raw*" functions:
-	rawset(t, k ,v) : to set a value without triggering   __newindex.
-	rawget(t, k): to get a value without triggering   __index.
-	rawlen(t) : to get the length of the table without triggering   __len.
+- **`rawset(t, k ,v)`** : to set a value without triggering `__newindex`.
+- **`rawget(t, k)`** : to get a value without triggering `__index`.
+- **`rawlen(t)`** : to get the length of the table without triggering `__len`.
 
 Usually we use the raw* functions inside metamethods, not outside of them, to work with values directly, or to avoid infinite recursion (calling the metamethod over and over in a loop).
