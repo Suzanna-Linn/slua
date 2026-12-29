@@ -287,35 +287,60 @@ Let's look at sortedPairs(), lines 21-34.
 We don't need to explicitly check for the end of the table. When `i` goes past the end of `keys`, `key` becomes `nil`, so `tab[key]` also evaluates to `nil`.
 - Because a `for` loop stops as soon as the first returned value is `nil`, returning `nil` for `key` automatically ends the loop, even though this iterator returns two values (`key` and `value`).
 
-lines ITERATORS|118|126|118
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+### Stateful and Stateless Iterators
 
-Finally, let's see a demonstration that pairs() is a generator that returns an iterator function.
+Finally, let's see a demonstration that pairs() is a generator that returns an iterator function:
 
-We call pairs() with our dictionary in line 118.
+<pre class="language-slua line-numbers"><code class="language-slua">-- pairs() without for
 
-Now iter is the function returned by pairs().
+local dictionary = {
+    ["bug"] = "An undocumented feature that only appears during demos.",
+    ["function"] = "A magical incantation that sometimes returns what you expect.",
+    ["nil"] = "Where your data goes when you forget to save.",
+    ["loop"] = "The reason your computer fan sounds like a jet engine.",
+    ["true"] = "What your code becomes five minutes before a deadline.",
+    ["false"] = "What your tests return after deploying to production.",
+    ["local"] = "A variable that feels safe... until you forget it's shadowed.",
+    ["require"] = "The gateway to spaghetti if not used wisely.",
+    ["table"] = "A versatile container of hope, chaos, and off-by-one errors.",
+    ["print"] = "Your last desperate cry for help.",
+    ["assert"] = "The optimistic whisper that says, 'This will *definitely* work.'",
+    ["thread"] = "What holds your sanity together — until it doesn't.",
+    ["coroutine"] = "Like a thread, but sneakier.",
+    ["metatable"] = "The reason your object suddenly speaks fluent wizard.",
+    ["comment"] = "Ancient runes, written by a developer who’s long since vanished.",
+}
 
-In lines 121-126, we use this function to call it in each loop to get the next value in the dictionary until it returns nil.
+local iter = pairs(dictionary)
+local word, definition
 
-In line 122, the function iter(), returned by pairs(), returns two values, the key and the value in the table.
+repeat
+    word, definition = iter(dictionary, word)
+    if word ~= nil then
+        print(word .. ": " .. definition)
+    end
+until word == nil</code></pre>
 
-The first time in the loop the variable word in iter(dictionary, word) is nil and iter() returns the first value in the table.
+We use `pairs()` without a `for` loop:
+- We call `pairs()` with our dictionary in line 21.
+- Now `iter` is the function returned by `pairs()`.
+- In lines 24-29, we use this function to call it in each loop and get the next value in the dictionary until it returns `nil`.
+- In line 25, the function `iter()`, returned by `pairs()`, returns two values, the key and the value in the table.
+- The first time in the loop the variable `word` in `iter(dictionary, word)` is `nil` and `iter()` returns the first value in the table.
+- `iter()` returns `nil` after the last value, and we check for this `nil`.
 
-iter() returns nil after the last value, and we check for this nil.
+Of course, this is not how we would normally use it, it's just to show how it works.
 
-Of course, this is not how you would normally use it, it's just to show how it works.
+There is something different here compared to `iterFibonacci()` and `sortedPairs()`.
+- Our custom iterators uses closures with upvalues to remember where they are, that's called a stateful iterator, and the returned function didn't need any arguments.
 
-There is something different here compared to iterFibonacci() and sortedPairs().
+But `pairs()` and `ipairs()`, are stateless iterators.
 
-Our custom iterators used closures with upvalues to remember where they were, that's called a stateful iterator, and the returned function didn't need any arguments.
-
-But pairs() and ipairs(), are stateless iterators.
-
-Instead of creating a closure, pairs() returns three things to the for loop:
-- a stateless iterator function (next)
+Instead of creating a closure, `pairs()` returns three things to the for loop:
+- a stateless iterator function (`next`)
 - the table itself
-- the starting key (nil).
-The for loop then passes (table, previousKey) back into that function on every step. 
-In line 118 we only grabbed the first return value (iter), which is why we pass dictionary and word into iter(dictionary, word) manually in the repeat loop.
+- the starting key (`nil`).
+  
+The for loop then passes `(table, previousKey)` back into that function on every step.
+
+In line 21 we only grabbed the first return value (`iter`), and we pass dictionary and word into `iter(dictionary, word)` manually in the repeat loop.
