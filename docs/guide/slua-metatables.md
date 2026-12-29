@@ -48,7 +48,7 @@ We do this using the global function `setmetatable()` :
   - `myMetatab` holds special behavior.
   - `setmetatable()` links them together.
 
-## A constant (read-only) table
+### A constant (read-only) table
 
 Let's use a metatable to make a table to be read-only, like this enumeration of seasons:
 - <code class="language-slua">SEASONS = { WINTER = 1, SPRING = 2, SUMMER = 3, AUTUMN = 4 }</code>
@@ -158,77 +158,115 @@ In line 17 we are using another metamethod: `__metatable`.
 
 We can see it in line 36. It's a string, so if we try to get `__index` from it, we will get `nil`.
 
-AN EXTENDED TABLE WITH MORE FUNCTIONS
+### An extended table with more functions
 
-"Script extended table 1".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- extended table 1
+local function xTable(data)
+  local mt = {
+    __index = table
+  }
+  return setmetatable(data, mt)
+end
 
-(viewing lines 1 to 14)
+local fruits = xTable{ "apple", "banana", "lemon", "orange" }
+fruits.insert(fruits, "pear")
+fruits:insert("melon")
+print( #fruits, fruits:unpack() )   --> 6    apple    banana    lemon    orange    pear    melon</code></pre>
 
-We have seen that we can't do this:
-	myTab.insert(123)  --WRONG!
-and we need this:
-	table.insert(myTab, 123)
-
+We know that we can't do this:
+- <code class="language-slua">myTab.insert(123)  -- WRONG!!!</code>  
+And we need this:
+- <code class="language-slua">table.insert(myTab, 123)</code>  
 Let's see how to improve it.
 
-(viewing lines 1 to 6)
-
-Here we have our function xTable(), that returns a table that allows us to use myTab.function().
-
-The metatable, lines 2-4, has the metamethod __index.
-
-If we use a key that doesn't exist in our table, in this case library table functions like insert(), it will look in the table "table", which is the library "table" with the table functions.
-
-In line 5 we return the same table that we have received as parameter, with the fruits.
-
-In this case fruits has the data. If we read a fruit, it will come from fruits. If we call a table function, it will come from table.
+Here we have our function `xTable()`, that returns a table that allows us to use `myTab.function()`.
+- The metatable, lines 3-5, has the metamethod `__index`.
+- If we use a key that doesn't exist in our table, in this case library table functions like `table.insert()`, it will look in the table `table`, which is the library `table` with the table functions.
+- In line 6 we return the same table that we have received as parameter, with the fruits.
+- In this case `fruits` has the data. If we read a fruit, it will come from `fruits`. If we call a table function, it will come from `table`.
 
 And now we can do:
-	fruits.insert(fruits, "pear")
-which is not much improvement, we still need to use fruits as parameter.
+- <code class="language-slua">fruits.insert(fruits, "pear")</code>  
+which is not much improvement, we still need to use `fruits` as parameter.
 
 There is a better way:
-	fruits:insert("melon")
-with : (colon) instead of . (point).
-
-(viewing lines 8 to 14)
+- <code class="language-slua">fruits:insert("melon")</code>  
+with `:` (colon) instead of `.` (point).
 
 The : (colon) tells SLua to add fruits as the first parameter when calling the function:
-	something:someFunction(someParam)   ==>> something.someFunction(something,someParam).
+- <code class="language-slua">something:someFunction(someParam)</code>   ===>>>  <code class="language-slua">something.someFunction(something,someParam)</code>
 
-We can do it a bit more complete.
+We can do it a bit more complete:
 
-"Script extended table 2".
-<pre class="language-slua line-numbers"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- extended table 2
+	local TABLE_TYPES = { ARRAY = 1, DICT = 2, MIX = 3 }
 
-(viewing lines 1 to 55)
+local function xTable(data)
+
+  local fn = {
+      
+    length = function(t)
+      local count = 0
+      for _ in pairs(t) do
+        count = count + 1
+      end
+      return count
+    end,
+    
+    tableType = function(t)
+      local arrayLen = #t
+      local dictLen = t:length()
+      if arrayLen == dictLen then
+        return TABLE_TYPES.ARRAY
+      elseif arrayLen == 0 then
+        return TABLE_TYPES.DICT
+      else
+        return TABLE_TYPES.MIX
+      end
+    end
+    
+  }
+  
+  local mt = {
+      
+    __index = function(t,k)
+      if fn[k] then
+        return fn[k]
+      else
+        return table[k]
+      end
+    end
+    
+  }
+  
+  return setmetatable(data, mt)
+end
+
+local fruits = xTable{ "apple", "banana", "lemon", "orange" }
+
+fruits.insert(fruits, "pear")
+fruits:insert("melon")
+
+print(fruits:length())  --> 6
+print(fruits:tableType())  --> 1
+
+fruits["key111"] = 111
+
+print(fruits:length())  --> 7
+print(fruits:tableType())  --> 3</code></pre>
 
 We have added a table, with the name fn, with two functions.
+- The function `length`, lines 8-14, that returns the length of the table.
+  - We use `pairs()` in the `for` loop, that works for any table.
+- And another function `tableType`, lines 16-26, that returns a type in the `TABLE_TYPES` in line 2.
+  - We use our function `length` and the operator # to compare lengths and find out if the table is an array, a dictionary, or a mix of both.
 
-(viewing lines 5 to 27)
+Now the functions in the extended table can come from our table of functions `fn`, or from the library `table`.
+- We need to return the right function in `__index`.
+- Now `__index` can't be a table, and we use a function, lines 32-38.
+- If the function exists in `fn`, we return it, otherwise we return the function from `table`. If the function doesn't exist in any of them, it will return `nil`.
 
-The function "length", lines 7-13, that returns the length of the table.
-
-We use "pairs" in the loop for, that works for any table.
-
-And another function "tableType", lines 15-25, that returns a type in the TABLE_TYPES in line 1.
-
-We use our function "length" and the operator # to compare lengths and find out if the table is an array, a dictionary, or a mix of both.
-
-Now the functions in the extended table can come from our table of functions "fn", or from the library "table".
-
-We need to return the right function in __index.
-
-(viewing lines 29 to 39)
-
-Now __index  can't be a table, and we use a function, 31-37.
-
-If the function exists in "fn", we return it, otherwise we return the function from "table". If the function doesn't exist in any of them, it will return nil.
-
-And a final improvement.
+And a final improvement:
 
 "Script extended table 3".
 <pre class="language-slua line-numbers"><code class="language-slua">
