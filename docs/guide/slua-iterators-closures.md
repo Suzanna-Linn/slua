@@ -3,46 +3,46 @@ layout: default
 title: Iterators and Closures
 ---
 
-## ITERATORS AND CLOSURES
+## Iterators and Closures
 
-### ITERATORS
+### Iterators
 
-Iterators are a way to go through, to iterate over, items in a group, one at a time, usually using a for loop.
+Iterators are a way to go through, to iterate over, items in a group, one at a time, usually using a `for` loop.
 
 We have already used iterators with tables:
-- `ipairs()`: to iterate on an array
-- `pairs()`: to iterate on a dictionary
+- `ipairs()`: to iterate over an array
+- `pairs()`: to iterate over a dictionary
 
-And the generalized iteration:
+And there is also the generalized iteration::
 - <code class="language-slua">for key, value in myTab do</code>
 
 Those are the built-in ways to iterate over tables in SLua. We can write our own iterators.
 
-But before, we need to see how it works. For instance, this one:
-- <code class="language-slua">for index, value in ipairs(myArray)</code>
+Before diving in, we need to see how it works. For instance, this example:
+- <code class="language-slua">for index, value in ipairs(myArray) do</code>
 
-It could seem that the function `ipairs()` is being called in each loop and it is returning different values each time. But it doesn't work in this way.
-- The for loop calls `ipairs()` only once at the start, before the first loop.
-- `ipairs()` returns another function, and it is this other function the one that is called in each loop to return the values.
+It might seem that `ipairs()` is called on each iteration and returns different values each time, but it doesn't work that way.
+- The `for` loop calls `ipairs()` only once at the start, before the first iteration.
+- `ipairs()` returns another function, and it is this returned function that is called on each iteration to return the values.
 
-The function that is in the for loop is not the iterator, it's the function that generates the iterator.
+The function in the `for` loop is not the iterator, it's the function that generates the iterator.
 - `ipairs()` is the "generator" and the returned function is the "iterator".
-- Calling `pairs()` and `ipairs()` iterators is rather a misnomer. They are actually generators that return an iterator function.
+- Calling `pairs()` and `ipairs()` iterators is a bit of a misnomer. They are actually generators that return an iterator function.
 
 The generator, `ipairs()` in this case, returns a function that will be called continually by the `for` loop until the first value returned by this function is `nil`.
-- Such functions are often anonymous. We use them without naming them. In the case of `ipairs()` and `pairs()` and the `for` loop, they are almost entirely transparent to us because we don't see the code that makes them and we don't directly see them called.
+- Such functions are often anonymous. We use them without naming them. In the case of `ipairs()`, `pairs()` and the generalized `for` loop, they are almost entirely transparent to us because we don't see the code that makes them and we don't directly see them called.
 
 The conceptually challenging thing about iterators is keeping in mind the distinction between the iterator generator and the actual iterator function.
 
-`ipairs()` and `pairs()` take one parameter, a table. In our own generators we can use any quantity of parameters, or none, to generate our iterators.
+`ipairs()` and `pairs()` take one parameter, a table. In our own generators, we can use any number of parameters (or none) to generate our iterators.
 
-Let's see one simple toy example, that returns random numbers from 1 to the number that we use as parameter (from 1 to 10 in this example), and finishes the loop when (randomly) a 0 appears:
+Let's look at a simple toy example, that returns random numbers from 1 to the number we pass as a parameter (from 1 to 10 in this example), and finishes the loop when (randomly) a 0 appears:
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- nonsense random iterator
 
 local function iterRandom(mag)
     return function()
-        local num = math.random(0, 10)
+        local num = math.random(0, mag)
         return if num == 0 then nil else num
     end
 end
@@ -53,21 +53,23 @@ end</code></pre>
 
 Of course, each time it returns a different sequence of numbers.
 
-When the `for` loop is going to start, it calls our function `iterRandom()`. Our function must return another function that the `for` loop will use to get the values in each loop. The loop will go on until our iterator function returns nil.
+When the `for` loop is about to start, it calls our function `iterRandom()`. Our function must return another function that the `for` loop will use to get the values in each iteration. The loop will go on until our iterator function returns nil.
 
 This is how our function works:
-- `iterRandom()` returns a function, an anonymous function, and this function will be called on each loop, until it returns `nil`.
-- The anonymous iterator function gets a random number, and returns `nil` if it is 0, finishing the loop. Until getting a 0 the `for` will be looping with random numbers from 1 to 10.
+- `iterRandom()` returns a function, an anonymous function, and this function will be called on each iteration, until it returns `nil`.
+- The anonymous iterator function gets a random number and returns `nil` if it is 0, finishing the loop. Until it gets a 0 the `for` loop will keep generatings random numbers from 1 to 10.
 - `iterRandom()` is called once, before starting to loop.
 - The returned anonymous function is called in each iteration of the loop, until it returns `nil`.
 - The anonymous function returns a single random number each time that it is called.
 
-Iterators are useful to iterate on anything that a single `for` loop could not do.
+Iterators are useful for iterate over anything that a single `for` loop could not do.
 - They allow us to iterate through structures that are not indexed by numbers.
-- They also helps us organize the code keeping iterators together with the tables that they iterate.
-- An iterator can generate results from any data structure, with `ipairs()` / `pairs()` we are limited to the basic structures.
+- They also help us organize our code by keeping iterators together with the tables that they iterate over.
+- An iterator can generate results from any data structure; with `ipairs()` / `pairs()` we are limited to the basic structures.
 
-### ITERATORS EXAMPLE 1
+### Iterators example 1
+
+Now let's look at a more interesting example:
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- fibonacci iterator
 
@@ -87,34 +89,32 @@ for fibo in iterFibonacci(10) do
     print(fibo)  --> 0, 1, 1, 2, 3, 5, 8, 13, 21, 34
 end</code></pre>
 
-Now let's see another example a bit more interesting.
+The `for` loop, lines 15-17, iterates over Fibonacci numbers, a sequence where each number is the sum of the two before it, starting with 0 and 1. So it goes: 0, 1, 1, 2, 3, 5, 8, 13, and so on.
+- The parameter 10 in the function `iterFibonacci`, line 15, is the quantity of Fibonacci numbers that we want. In this example, we get the first 10 numbers.
 
-The `for` will loop, lines 15-17, on Fibonacci numbers, a sequence where each number is the sum of the two before it, starting with 0 and 1. So it goes: 0, 1, 1, 2, 3, 5, 8, 13, and so on.
-- The parameter 10 in the function `iterFibonacci`, line 15, is the quantity of Fibonacci numbers that we want. In this example we get the first 10 numbers.
-
-Let's look at iterFibonacci, lines 3-13.
+Let's look at `iterFibonacci()`, lines 3-13.
 - The first part, lines 4-5, is only executed once, when the `for` loop calls our function to get the iterator.
 - We set the first two values of the series in `a, b`.
-- In count we will count the numbers and return `nil` when we arrive to the limit.
+- In `count` we will count the numbers and return `nil` when we reach the limit.
 
-The `for` loop calls the function after `in` and it expects a function in return. It calls this returned function at the start of each loop and exits when the function returns `nil`.
+The `for` loop calls the function after `in` and it expects a function in return (plus optional state values, which we'll look at later). It calls this returned function at the start of each iteration and exits when the function returns `nil`.
 
-Lines 7-13 are the function returned to the `for` loop, that will be executed in each loop.
-- The return statement in line 7 is executed once, it's the anonymous function returned that is executed in each loop.
+Lines 7-13 are the function returned to the `for` loop, which will be executed in each iteration.
+- The return statement in line 7 is executed once; it's the returned anonymous function that is executed in each iteration.
 - It's like having this code inside the `for` loop, but this way is better because we can write the iterator together with our data structures.
 - The returned value will be `a`, the first value.
 - In line 9, we move the next value in `b` to `a`, for the next loop, and `b` is the sum of the two previous values.
 - The right side of the `=` is executed completely before starting to assign values. The `a` in `a + b` is still the previous `a`, before assigning `a = b`. No temporary variable needed.
-- We increment the count, and return the Fibonacci number, or `nil` if we have arrived to the limit.
+- We increment `count` and return the Fibonacci number, or `nil` if we have reached the limit.
 
-It works, but we could see something strange there.
+It works, though you might notice something strange here.
 - The iterator function is using the variables `limit`, `a`, `b` and `count`.
-- They are not declared in the returned function, they are in `iterFibonacci()`.
+- They are not declared in the returned function; they are declared in `iterFibonacci()`.
 - But `iterFibonacci()` has finished its execution, and its variables have disappeared.
 
-If the variables are not in the returned function nor in `iterFibonacci()`, where are they? We are going to see it next.
+If the variables are neither in the returned function nor in `iterFibonacci()`, where are they? We will see how this works next.
 
-### CLOSURES EXAMPLE 1
+### Closures example 1
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- closure counter (one counter)
 
@@ -134,16 +134,15 @@ print( counter() ) --> 2
 print( counter() ) --> 3</code></pre>
 
 We will study closures with this easier example:
-- `createCounter()`, lines 3-10, returns a function that counts. This is not an iterator, because it never returns nil to finish a loop, just counting.
+- `createCounter()`, lines 3-10, returns a function that counts. This is not an iterator, because it never returns `nil` to finish the loop, it's just counting.
 
-The question is the same, the variable `count` is in `createCounter()`, and `createCounter()` has finished. But the counting function is using the variable.
+The question is the same: the variable `count` is in `createCounter()`, and `createCounter()` has finished. But the counting function is using the variable.
 - In lines 14-16, we see that the variable `count` keeps its value and is increased each time that we call the function.
 
 And there is more:
 
-### CLOSURES EXAMPLE 2
+### Closures examples 2
 
-lines ITERATORS|52|70|52
 <pre class="language-slua line-numbers"><code class="language-slua">-- closure counter (two counters)
 
 local function createCounter()
@@ -165,12 +164,12 @@ print( counter1() ) --> 3
 print( counter2() ) --> 2</code></pre>
 
 Let's see another example with the same counting function:
-- Now, in lines 12-13, we are making two counters, calling `createCounter()` twice, each time returning a counting function.
+- Now, in lines 12-13, we are making two counters, calling `createCounter()` twice, with each call returning a new counting function.
 - In lines 15-19, we see that each counter is counting on its own.
 
 So, the counting function has access to the variable `count` that is somewhere, and each counting function has access to its own variable `count`.
 
-### CLOSURES
+### Closures
 
 Functions that remember the variables from the place where they were created, even after that place is gone, are called "closures".
 - A closure is a function that keeps access to variables from its original surroundings, even if those surroundings don’t exist anymore.
@@ -180,11 +179,11 @@ Functions that remember the variables from the place where they were created, ev
 
 `createCounter()`, each time that it is called, creates a new function and returns it. This new closure function has its own data space with the external variables.
 
-These variables "enclosed", "closed over", "external variables", in Luau are called "upvalues", because they come from the function that is "up" the closure.
+These "enclosed", "closed over" or "external" variables, are called "upvalues" in SLua, because they come from the function that is "up" (above) the closure.
 - The closure's variables are not visible outside of the generator function and the closure.
-- Closures are functions, like other functions, with the difference that they get upvalues, but we use them as any other function.
+- Closures are functions like any other, the only difference is that they capture upvalues, and we use them just like regular functions.
 
-Let's look again at the fibonacci iterator:
+Let's look again at the Fibonacci iterator:
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- fibonacci iterator
 
@@ -207,7 +206,7 @@ end</code></pre>
 Which variables are the upvalues?
 - The upvalues are `limit`, `a`, `b` and `count`.
 - `iterFibonacci()` sets their starting values.
-- The iterator closure gets these variables in its data space, keeping their values from the previous call, and only accessible by the closure itself.
+- The iterator closure gets these variables in its data space, keeping their values between calls and remaining accessible only to the closure itself.
 
 Internally, the process is this:
 - Local variables are initially created on the fast memory stack when a function runs.
@@ -217,11 +216,11 @@ Internally, the process is this:
 - If multiple closures capture the same local variable, they all share a reference to the single upvalue on the heap. Any modification by one closure is visible to the others.
 - The upvalue on the heap will be automatically removed by the garbage collector once no closures are left that can access it.
 
-ITERATOR EXAMPLE 2
+### Iterator example 2
 
 Now let's look at a more useful iterator.
 
-`pairs()` and the generalized iteration return the value in any order. Let's write an iterator that returns the entries in a dictionary sorted by key.
+`pairs()` and the generalized iteration return entries in an arbitrary order. Let's write an iterator that returns the entries in a dictionary sorted by key.
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- iterator sorted table
 
@@ -263,7 +262,7 @@ for word, definition in sortedPairs(dictionary) do
 end
 
 for word, definition in sortedPairs(dictionary, function(a, b)
-        return tostring(a) > tostring(b)
+        return a > b
     end) do
     print(word .. ": " .. definition)
 end</code></pre>
@@ -274,22 +273,22 @@ The basic way to use it is in the lines 36-38.
 - It will be sorted alphabetically ascending.
 
 `sortedPairs()` has a second, optional, parameter that is the function to be used with `table.sort()`.
-- In lines 40-44 we are sorting alphabetically descending.
+- In lines 40-44 we are sorting in descending alphabetical order.
 
 Let's look at sortedPairs(), lines 21-34.
-- The parameters are the table to sort and to loop on it, and the function for sorting.
-- keys is the array with the keys to be sorted. We create it in lines 24-26.
+- The parameters are the table to sort and iterate over, and the optional sorting function.
+- `keys` is the array with the keys to be sorted. We create it in lines 24-26.
 - In line 27, with `table.sort()` there is no problem if the function `fn` is `nil`, we pass `nil` and `table.sort()` sorts by default without a sorting function.
 
 `tab`, `keys` and `i` (as the counter) are the upvalues for the returned closure.
-- In the closure, `key` is a local variable that is created new each time the closure is called in each loop.
+- In the closure, `key` is a local variable created new each time the closure is called in each iteration.
 
 We don't need to explicitly check for the end of the table. When `i` goes past the end of `keys`, `key` becomes `nil`, so `tab[key]` also evaluates to `nil`.
 - Because a `for` loop stops as soon as the first returned value is `nil`, returning `nil` for `key` automatically ends the loop, even though this iterator returns two values (`key` and `value`).
 
 ### Stateful and Stateless Iterators
 
-Finally, let's see a demonstration that pairs() is a generator that returns an iterator function:
+Finally, let's see a demonstration that `pairs()` is a generator that returns an iterator function:
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- pairs() without for
 
@@ -324,23 +323,24 @@ until word == nil</code></pre>
 We use `pairs()` without a `for` loop:
 - We call `pairs()` with our dictionary in line 21.
 - Now `iter` is the function returned by `pairs()`.
-- In lines 24-29, we use this function to call it in each loop and get the next value in the dictionary until it returns `nil`.
-- In line 25, the function `iter()`, returned by `pairs()`, returns two values, the key and the value in the table.
-- The first time in the loop the variable `word` in `iter(dictionary, word)` is `nil` and `iter()` returns the first value in the table.
+- In lines 24-29, we call this function in each iteration and to get the next entry in the dictionary until it returns `nil`.
+- In line 25, the function `iter()`, returned by `pairs()`, returns two values: the key and the value in the table.
+- On the first iteration of the loop the variable `word` in `iter(dictionary, word)` is `nil`, so `iter()` returns the first entry in the table.
 - `iter()` returns `nil` after the last value, and we check for this `nil`.
 
-Of course, this is not how we would normally use it, it's just to show how it works.
+Of course, this is not how we would normally use it; it's just to show how it works.
 
 There is something different here compared to `iterFibonacci()` and `sortedPairs()`.
-- Our custom iterators uses closures with upvalues to remember where they are, that's called a stateful iterator, and the returned function didn't need any arguments.
+- Our custom iterators use closures with upvalues to remember where they are.
+- That's called a stateful iterator, and the returned function doesn't need any arguments.
 
-But `pairs()` and `ipairs()`, are stateless iterators.
+But `pairs()` and `ipairs()` are stateless iterators.
 
-Instead of creating a closure, `pairs()` returns three things to the for loop:
-- a stateless iterator function (`next`)
-- the table itself
+Instead of creating a closure, `pairs()` returns three things to the `for` loop:
+- a stateless iterator function (`next`).
+- the table itself.
 - the starting key (`nil`).
   
-The for loop then passes `(table, previousKey)` back into that function on every step.
+The `for` loop then passes `(table, previousKey)` back into that function on every step.
 
-In line 21 we only grabbed the first return value (`iter`), and we pass dictionary and word into `iter(dictionary, word)` manually in the repeat loop.
+In line 21 we only grab the first return value (`iter`), and we pass `dictionary` and `word` into `iter(dictionary, word)` manually in the `repeat` loop.
