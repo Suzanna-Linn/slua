@@ -661,7 +661,7 @@ print(table.unpack(times))  --> 0:30    1:40    2:00    12:15    1:05:00</code><
 
 Let's look at how the pieces fit together:
 - In line 2 we create an empty metatable `mt`, and in line 13 `Time()` attaches it to a new table holding `{ seconds = total }`.
-- Notice that `mt` is declared above `Time()`, while its metamethods are added below `Time()` (lines 16–39). That's because `Time()` needs `mt` to exist, and `__add` and `__sub` need `Time()` to exist so they can return new `Time` objects.
+- Notice that `mt` is declared above `Time()`, while its metamethods are added below `Time()` (lines 16–39). That's because `Time()` needs `mt` to exist, and `__add` and `__sub` need `Time()` to exist so they can return new `Time` tables.
 - `Time()` accepts either a string like `"1:05:00"` (converting hours, minutes, and seconds into total seconds in lines 9–11) or a number of seconds directly (lines 6–7), which `__add` and `__sub` pass to it.
 
 Now let's look at the metamethods we added to `mt`:
