@@ -57,6 +57,151 @@ Why use two separate tables instead of putting `__index` directly inside `myTab`
 - It would show up when looping over the table with `pairs()`, and if our data ever happened to use a key named `__index`, the script could break.
 - Keeping data in `myTab` and metamethods in `myMetatab` keeps them cleanly separated. *(A table can technically be its own metatable, `setmetatable(t, t)`, and sometimes that is convenient, but usually keeping them separate is better.)*
 
+Here are **Parts 2, 3, and 4**, rewritten to match the style of your existing documentation—with the Section 1 redundancies, class comments, and `uuid` digression removed, the syntax typos fixed, and the `(Viewing lines ...)` markers kept in place.
+
+---
+
+### Parameters by name and default values
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- params default one by one
+local function rezzing(params)
+    params.pos = params.pos or ll.GetPos() + vector(10, 10, 10)
+    params.rot = params.rot or ZERO_ROTATION
+    params.size = params.size or vector(1, 1, 1)
+    -- and more parameters
+    
+    -- do things and rezz a new object using params[paramName]
+end</code></pre>
+
+Let's look at a common pattern: using a table to pass named parameters to a function, such as a function that rezzes an object.
+- Here we only have 3 parameters as an example, but a real function could easily have 20 or more, meaning 20 or more lines just to assign default values.
+- Using `or` also has a subtle bug: if a parameter is a boolean and the caller passes `false`, `false or true` will wrongly overwrite it with `true`.
+
+A cleaner starting point is to put all default values in a separate `defaults` table, and then connect it to `params`. First, let's see two ways to do that without metatables.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- option 1: defaults table and loop for
+local function rezzing(params)
+    local defaults = { pos = ll.GetPos() + vector(10, 10, 10), rot = ZERO_ROTATION, size = vector(1, 1, 1) }  -- and more parameters
+
+    for k, v in defaults do
+        if params[k] == nil then
+            params[k] = v
+        end
+    end
+
+    -- do things and rezz a new object using params[paramName]
+end</code></pre>
+
+**Option 1** : Use a `for` loop to copy any missing default values into `params`.
+- Notice we check <code class="language-slua">if params[k] == nil then</code> instead of <code class="language-slua">if not params[k] then</code>, so a caller passing `false` keeps `false`.
+- This works, though it modifies the `params` table passed into the function by copying every missing default into it up front.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- option 2: defaults table and function
+local function rezzing(params)
+    local defaults = { pos = ll.GetPos() + vector(10, 10, 10), rot = ZERO_ROTATION, size = vector(1, 1, 1) }  -- and more parameters
+
+    local function P(paramName)
+        return if params[paramName] == nil then
+            defaults[paramName]
+        else
+            params[paramName]
+    end
+
+    -- do things and rezz a new object using P(paramName)
+end</code></pre>
+
+**Option 2** : Avoid copying altogether by using a helper function `P()` that checks `params` first and falls back to `defaults` only when a key is `nil` 
+- This avoids the loop and keeps `params` clean, but now we can't read `params.size` or `params["size"]` normally, we have to wrap every parameter lookup in `P("size")`, which is awkward and repetitive.
+
+What we want is the fallback rule—*"if it's missing in `params`, look in `defaults`"*, while still reading `params` normally. That is what `__index` does.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- option 3: defaults table and a metatable
+local function rezzing(params)
+    local defaults = { pos = ll.GetPos() + vector(10, 10, 10), rot = ZERO_ROTATION, size = vector(1, 1, 1) }  -- and more parameters
+
+    local linkTable = {
+        __index = defaults
+    }
+    setmetatable(params, linkTable)
+
+    -- do things and rezz a new object using params[paramName]
+end</code></pre>
+
+**Option 3** : Use a metatable with `__index = defaults`.
+- When we read a key from `params` that wasn't passed, for example, calling <code class="language-slua">rezzing({ pos = vector(10, 10, 10), rot = rotation(1, 1, 1, 1) })</code> without a `size`, `params["size"]` doesn't exist.
+- `__index` triggers and SLua reads `defaults["size"]` instead. If the key isn't in `defaults` either, we get `nil`.
+- Because `__index` only fires when a key is `nil`, passing `false` works properly automatically, and we don't need any `for` loop or `P()` wrapper.
+- We can also skip the `linkTable` variable and pass the metatable inline:
+  - <code class="language-slua">setmetatable(params, { __index = defaults })</code>
+- Keep two details in mind:
+  - Unlike the `for` loop, looping over `params` will only iterate the keys actually passed to the function, not the fallback keys in `defaults`.
+  - You might assume the `for` loop is faster because later lookups don't go through `__index`, and each individual read is more direct, but SLua table accesses are very fast, so it would take a huge number of reads inside the function to outweigh the cost of running the loop upfront.
+
+### Checking in several tables
+
+(Viewing lines 83 to 102)
+<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
+</code></pre>
+
+In this example we have 4 separate tables (`subscribers`, `vips`, `friends`, and `staff`) and an empty table `allOfThem`.
+- In `touch_start`, we want to check if the toucher is in `allOfThem`—meaning in *any* of the 4 tables—without duplicating all the data into `allOfThem`.
+- One option would be chaining metatables together:
+  - <code class="language-slua">setmetatable(vips, { __index = subscribers })</code>
+  - <code class="language-slua">setmetatable(friends, { __index = vips })</code>
+  - <code class="language-slua">setmetatable(staff, { __index = friends })</code>
+  - <code class="language-slua">setmetatable(allOfThem, { __index = staff })</code>
+- That works for short chains, **but** it changes the behavior of the individual tables: looking up a key in `staff` would also return entries from `friends`, `vips`, and `subscribers`, which may not be what we want.
+
+(Viewing lines 105 to 128)
+<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
+</code></pre>
+
+A better approach is to assign a **function** to `__index` on `allOfThem` instead of chaining tables.
+- When a key is missing in `allOfThem`, SLua calls our `__index` function with `(t, k)`—where `t` is `allOfThem` and `k` is the key we are looking up (the toucher's UUID).
+- In this example we don't need `t`, because the metatable is only used on `allOfThem`. (It becomes important in the next section when one metatable is shared across multiple tables.)
+- The function checks each of the 4 tables in turn and returns the matching value, or `nil` if the key isn't in any of them.
+- In `touch_start`, we can now read and print the toucher's name directly:
+  - <code class="language-slua">print(allOfThem[ll.DetectedKey(1)])</code>
+
+---
+
+### Debugging missing keys
+
+(Viewing lines 148 to 164)
+<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
+</code></pre>
+
+Sometimes we expect every key we read from a table to exist, and getting `nil` means there is a bug (such as a misspelled key).
+- Here we use `__index` to print a warning message whenever a missing key is read.
+- We store the metatable in a named variable, `debugCheckNils`, so we can attach the same metatable to several tables while debugging:
+  - <code class="language-slua">setmetatable(myTab, debugCheckNils)</code>
+- Because `debugCheckNils` can be shared across multiple tables, the parameter `t` tells us *which* table triggered `__index`.
+- However, `t` is a reference to the table, not its variable name—and there is no built-in way to get a table's name, because a table can have multiple variable names pointing to it, or none at all.
+- To solve this, we store the names in a `DEBUG` table using the table reference itself as the key:
+  - <code class="language-slua">DEBUG[myTab] = "myTab"</code>
+- When we run this first version, though, it fails with a **`stack overflow`** runtime error.
+
+(Viewing lines 167 to 184)
+<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
+</code></pre>
+
+Why does it crash?
+- Inside `__index`, checking `t[k]` tries to read the missing key `k` from `t`, which triggers `__index` again, which reads `t[k]` again, causing infinite recursion until the stack overflows.
+- To read from `t` without triggering `__index`, we use `rawget()`:
+  - <code class="language-slua">if rawget(t, k) == nil then</code>
+
+(Viewing lines 187 to 204)
+<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
+</code></pre>
+
+Even better: `__index` is **only** called when a key is already `nil`.
+- That means we don't need the `if rawget(t, k) == nil` check at all—if SLua enters `__index`, the key is guaranteed to be missing, so we can just print the warning directly.
+- Still, `rawget()` is good to keep in mind for situations where you *do* need to inspect a table inside a metamethod without triggering `__index` again. *(Remember to disable `debugCheckNils` and clear `DEBUG` when you aren't debugging, since reading any intentionally `nil` key will trigger warnings.)*
+
+
+
+
+
 ### A constant (read-only) table
 
 Let's use a metatable to make a table to be read-only, like this enumeration of seasons:
