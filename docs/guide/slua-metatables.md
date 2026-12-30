@@ -8,6 +8,7 @@ title: Metatables
 In SLua, a metatable is a table that can change the behavior of another table.
 - It acts like a "rule book" that tells SLua what to do when something happens, like trying to read or write a field that doesn't exist.
 - When we create a table, we can assign a metatable to it. This metatable defines how the table will behave in different situations.
+- A metatable isn't a special data type, it's just a regular table that works as a metatable once it is attached to another table.
 
 A metatable has metamethods, which are functions or values stored inside the metatable.
 - We can think of metamethods like events, but for tables.
@@ -25,14 +26,15 @@ Let's start with two of the more commonly used metamethods: `__index` and `__new
 - It acts like a backup or a fallback: if SLua doesn’t find the key in the table itself, it checks `__index` to see where to look next.
 - We can think of `__index` like an event "on_missing_key".
 - With `__index` we can use:
-  - a function: to provide defaults values or dynamically compute values when needed.
-  - a table: to look for the value in another table
+  - a function (`function(t, key)`): to provide default values or dynamically compute values when needed. SLua passes the table `t` and the missing `key` to it, and uses whatever the function returns.
+  - a table: to look for the value in another table.
+- Assigning something that can't be indexed (like a number or boolean) will cause a runtime error.
 
 **`__newindex`**
 - It controls what happens when we try to assign a value to a key that doesn’t exist in a table.
-- If it is defined in the metatable, SLua doesn't store the value in the table directly but it calls the `__newindex` function, letting us intercept or redirect that write.
-- If we assign a table to `__newindex`, the value will be written to this table.
 - `__newindex` would be like an event "on_new_key".
+- If we assign a table to `__newindex`, the value will be written to this table.
+- If it is defined as a function (`function(t, key, value)`) in the metatable, SLua doesn't store the value in the table directly, but calls the function with the table `t`, the missing `key`, and the `value`, letting us intercept or redirect that write.
 
 Reviewing:
 - `__index` is called when we READ a key that doesn't exist in the table.
@@ -47,6 +49,13 @@ We do this using the global function `setmetatable()` :
   - `myTab` holds our regular data.
   - `myMetatab` holds special behavior.
   - `setmetatable()` links them together.
+- You will also often see the metatable written directly inline as an anonymous table:
+  - <code class="language-slua">setmetatable( myTab, { __index = ... } )</code>
+ 
+Why use two separate tables instead of putting `__index` directly inside `myTab`?
+- Because `__index` is a key like any other, and it would get mixed in with our data.
+- It would show up when looping over the table with `pairs()`, and if our data ever happened to use a key named `__index`, the script could break.
+- Keeping data in `myTab` and metamethods in `myMetatab` keeps them cleanly separated. *(A table can technically be its own metatable, `setmetatable(t, t)`, and sometimes that is convenient, but usually keeping them separate is better.)*
 
 ### A constant (read-only) table
 
@@ -355,4 +364,4 @@ SLua has these "raw*" functions:
 - **`rawget(t, k)`** : to get a value without triggering `__index`.
 - **`rawlen(t)`** : to get the length of the table without triggering `__len`.
 
-Usually we use the raw* functions inside metamethods, not outside of them, to work with values directly, or to avoid infinite recursion (calling the metamethod over and over in a loop).
+Usually we use the raw* functions inside metamethods, not outside of them, to work with values directly, or to avoid infinite recursion (calling the metamethod over and over in a loop until the script fails with a `stack overflow` error).
