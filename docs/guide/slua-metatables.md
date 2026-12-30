@@ -57,10 +57,6 @@ Why use two separate tables instead of putting `__index` directly inside `myTab`
 - It would show up when looping over the table with `pairs()`, and if our data ever happened to use a key named `__index`, the script could break.
 - Keeping data in `myTab` and metamethods in `myMetatab` keeps them cleanly separated. *(A table can technically be its own metatable, `setmetatable(t, t)`, and sometimes that is convenient, but usually keeping them separate is better.)*
 
-Here are **Parts 2, 3, and 4**, rewritten to match the style of your existing documentation—with the Section 1 redundancies, class comments, and `uuid` digression removed, the syntax typos fixed, and the `(Viewing lines ...)` markers kept in place.
-
----
-
 ### Parameters by name and default values
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- params default one by one
@@ -392,8 +388,8 @@ With the global function `getmetatable()` and the key `__index`, we can get the 
 - The lines are commented in the script because we have already solved it.
 
 In line 18 we are using another metamethod: `__metatable`.
-- `__metatable` is accesses by `getmetatable()`, and `getmetatable()` returns, instead of the metatable, whatever is assigned to `__metatable`.
-- if `__metatable` is set the metatable is blocked, calling `setmetatable(SEASONS, ...)` to overwrite or remove the metatable will throw an error.
+- `__metatable` is accessed by `getmetatable()`, and `getmetatable()` returns, instead of the metatable, whatever is assigned to `__metatable`.
+- if `__metatable` is set, the metatable is blocked, calling `setmetatable(SEASONS, ...)` to overwrite or remove the metatable will throw an error.
 
 We can see it in line 36. It's a string, so if we try to get `__index` from it, we will get `nil`.
 
@@ -430,7 +426,7 @@ which is not much improvement, we still need to use `fruits` as parameter.
 
 There is a better way:
 - <code class="language-slua">fruits:insert("melon")</code>  
-with `:` (colon) instead of `.` (point).
+with `:` (colon) instead of `.` (dot).
 
 The : (colon) tells SLua to add fruits as the first parameter when calling the function:
 - <code class="language-slua">something:someFunction(someParam)</code>   ==>>  <code class="language-slua">something.someFunction(something,someParam)</code>
@@ -494,7 +490,7 @@ fruits["key111"] = 111
 print(fruits:length())  --> 7
 print(fruits:tableType())  --> 3</code></pre>
 
-We have added a table, with the name fn, with two functions.
+We have added a table, with the name `fn`, with two functions.
 - The function `length`, lines 8-14, that returns the length of the table.
   - We use `pairs()` in the `for` loop, that works for any table.
 - And another function `tableType`, lines 16-26, that returns a type in the `TABLE_TYPES` in line 2.
@@ -878,8 +874,8 @@ All metamethods are predefined keys starting with `__` (double underscore). Most
 ##### Length
 - **`__len`** *(function `(t)`)*: Triggered by the `#` length operator (`#t`).
 
-##### iteration
-- **`__iter`** *(function `(t)`)*: Triggered by generalized `for` loops (`for k, v in t do`). Should return an iterator function (such as a custom closure or next), optionally followed by a state value and an initial key (both default to nil if omitted).
+##### Iteration
+- **`__iter`** *(function `(t)`)*: Triggered by generalized `for` loops (`for k, v in t do`). Should return an iterator function (such as a custom closure or `next`), optionally followed by a state value and an initial key (both default to `nil` if omitted).
 
 ##### Operators (arithmetic & concatenation)
 - **`__add`** *(function `(left, right)`)*: Addition (`+`).
