@@ -260,6 +260,8 @@ Why does it crash?
 - To read from `t` without triggering `__index`, we use `rawget()`:
   - <code class="language-slua">if rawget(t, k) == nil then</code>
 
+But there is still something else:
+
 <pre class="language-slua line-numbers"><code class="language-slua">-- debugging with metatables (better one)
 local DEBUG = {}  -- set to nil to stop debugging
 
@@ -279,9 +281,10 @@ if DEBUG then
     setmetatable(myTab, debugCheckNils)
 end</code></pre>
 
-Even better: `__index` is **only** called when a key is already `nil`.
-- That means we don't need the `if rawget(t, k) == nil` check at all—if SLua enters `__index`, the key is guaranteed to be missing, so we can just print the warning directly.
-- Still, `rawget()` is good to keep in mind for situations where you *do* need to inspect a table inside a metamethod without triggering `__index` again. *(Remember to disable `debugCheckNils` and clear `DEBUG` when you aren't debugging, since reading any intentionally `nil` key will trigger warnings.)*
+`__index` is only called when a key is already `nil`.
+- That means we don't need the `if rawget(t, k) == nil` check at all.
+- If SLua enters `__index`, the key is guaranteed to be missing, so we can just print the warning directly.
+- Still, `rawget()` is good to keep in mind for situations where we do need to inspect a table inside a metamethod without triggering `__index` again.
 
 ### A constant (read-only) table
 
