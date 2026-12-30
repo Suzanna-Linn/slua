@@ -139,68 +139,149 @@ end</code></pre>
 
 ### Checking in several tables
 
-(Viewing lines 83 to 102)
-<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- checking people in several tables
+
+-- tables with people in each one
+local staff = { [uuid("0f16c0e1-384e-4b5f-b7ce-886dda3bce41")] = "suzannalinn" }
+local friends = { [uuid("ebff743c-5e47-400a-8ea6-a3bdb417b457")] = "sungali" }
+local vips = { [uuid("a1f62da5-dfab-4bfa-a918-75519517b753")] = "sungmanitu" }
+local subscribers = { [uuid("552e76a0-8ed8-499f-ba2e-0ab1ba0fa018")] = "suzannalinn2" }
+
+-- empty table
+local allOfThem = {}
+
+-- we need to add something here
+
+function LLEvents.touch_start(events)
+    if allOfThem[events[1]:getKey()] then
+        -- do something
+    else
+        -- don't do it
+    end
+end</code></pre>
 
 In this example we have 4 separate tables (`subscribers`, `vips`, `friends`, and `staff`) and an empty table `allOfThem`.
-- In `touch_start`, we want to check if the toucher is in `allOfThem`—meaning in *any* of the 4 tables—without duplicating all the data into `allOfThem`.
+- In `touch_start`, we want to check if the toucher is in `allOfThem`, meaning in any of the 4 tables, without duplicating all the data into `allOfThem`.
 - One option would be chaining metatables together:
   - <code class="language-slua">setmetatable(vips, { __index = subscribers })</code>
   - <code class="language-slua">setmetatable(friends, { __index = vips })</code>
   - <code class="language-slua">setmetatable(staff, { __index = friends })</code>
   - <code class="language-slua">setmetatable(allOfThem, { __index = staff })</code>
-- That works for short chains, **but** it changes the behavior of the individual tables: looking up a key in `staff` would also return entries from `friends`, `vips`, and `subscribers`, which may not be what we want.
+- That works for short chains, but it changes the behavior of the individual tables: looking up a key in `staff` would also return entries from `friends`, `vips`, and `subscribers`, which may not be what we want.
 
-(Viewing lines 105 to 128)
-<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- checking people in several tables
 
-A better approach is to assign a **function** to `__index` on `allOfThem` instead of chaining tables.
+-- tables with people in each one
+local staff = { [uuid("0f16c0e1-384e-4b5f-b7ce-886dda3bce41")] = "suzannalinn" }
+local friends = { [uuid("ebff743c-5e47-400a-8ea6-a3bdb417b457")] = "sungali" }
+local vips = { [uuid("a1f62da5-dfab-4bfa-a918-75519517b753")] = "sungmanitu" }
+local subscribers = { [uuid("552e76a0-8ed8-499f-ba2e-0ab1ba0fa018")] = "suzannalinn2" }
+
+-- empty table
+local allOfThem = {}
+
+setmetatable(allOfThem, {
+    __index = function(t, k)
+        return staff[k] or friends[k] or vips[k] or subscribers[k]
+    end,
+})
+
+function LLEvents.touch_start(events)
+    if allOfThem[events[1]:getKey()] then
+        -- do something
+    else
+        -- don't do it
+    end
+end</code></pre>
+
+A better approach is to assign a function to `__index` on `allOfThem` instead of chaining tables.
 - When a key is missing in `allOfThem`, SLua calls our `__index` function with `(t, k)`—where `t` is `allOfThem` and `k` is the key we are looking up (the toucher's UUID).
 - In this example we don't need `t`, because the metatable is only used on `allOfThem`. (It becomes important in the next section when one metatable is shared across multiple tables.)
 - The function checks each of the 4 tables in turn and returns the matching value, or `nil` if the key isn't in any of them.
 - In `touch_start`, we can now read and print the toucher's name directly:
-  - <code class="language-slua">print(allOfThem[ll.DetectedKey(1)])</code>
-
----
+  - <code class="language-slua">print(allOfThem[events[1]:getKey()])</code>
 
 ### Debugging missing keys
 
-(Viewing lines 148 to 164)
-<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- WRONG!!!
+-- debugging with metatables
+local DEBUG = {}  -- set to nil to stop debugging
+
+local debugCheckNils = {
+    __index = function (t, k)
+        if t[k] == nil then
+            if DEBUG then print(`Warning: nil in table {DEBUG[t]} key {k}`) end
+        end
+    end
+}
+
+local myTab = { 1, 2, 3, 4, 5 }
+
+if DEBUG then
+    DEBUG[myTab] = "myTab"
+    setmetatable(myTab, debugCheckNils)
+end</code></pre>
 
 Sometimes we expect every key we read from a table to exist, and getting `nil` means there is a bug (such as a misspelled key).
 - Here we use `__index` to print a warning message whenever a missing key is read.
 - We store the metatable in a named variable, `debugCheckNils`, so we can attach the same metatable to several tables while debugging:
   - <code class="language-slua">setmetatable(myTab, debugCheckNils)</code>
-- Because `debugCheckNils` can be shared across multiple tables, the parameter `t` tells us *which* table triggered `__index`.
-- However, `t` is a reference to the table, not its variable name—and there is no built-in way to get a table's name, because a table can have multiple variable names pointing to it, or none at all.
+- Because `debugCheckNils` can be shared across multiple tables, the parameter `t` tells us which table triggered `__index`.
+
+However, `t` is a reference to the table, not its variable name, and there is no built-in way to get a table's name, because a table can have multiple variable names pointing to it, or none at all.
 - To solve this, we store the names in a `DEBUG` table using the table reference itself as the key:
   - <code class="language-slua">DEBUG[myTab] = "myTab"</code>
-- When we run this first version, though, it fails with a **`stack overflow`** runtime error.
 
-(Viewing lines 167 to 184)
-<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
-</code></pre>
+When we run this first version, though, it fails with a **`stack overflow`** runtime error.
+
+Because there is a tricky thing there. In fact there are two, but let's go for the first one:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- debugging with metatables (working one)
+local DEBUG = {}  -- set to nil to stop debugging
+
+local debugCheckNils = {
+    __index = function (t, k)
+        -- if t[k] == nil then
+        if rawget(t, k) == nil then
+            if DEBUG then print(`Warning: nil in table {DEBUG[t]} key {k}`) end
+        end
+    end
+}
+
+local myTab = { 1, 2, 3, 4, 5 }
+
+if DEBUG then
+    DEBUG[myTab] = "myTab"
+    setmetatable(myTab, debugCheckNils)
+end</code></pre>
 
 Why does it crash?
 - Inside `__index`, checking `t[k]` tries to read the missing key `k` from `t`, which triggers `__index` again, which reads `t[k]` again, causing infinite recursion until the stack overflows.
 - To read from `t` without triggering `__index`, we use `rawget()`:
   - <code class="language-slua">if rawget(t, k) == nil then</code>
 
-(Viewing lines 187 to 204)
-<pre class="language-slua line-numbers" data-start="1"><code class="language-slua">
-</code></pre>
+<pre class="language-slua line-numbers"><code class="language-slua">-- debugging with metatables (better one)
+local DEBUG = {}  -- set to nil to stop debugging
+
+local debugCheckNils = {
+    __index = function (t, k)
+        -- if t[k] == nil then
+        -- if rawget(t, k) == nil then
+        if DEBUG then print(`Warning: nil in table {DEBUG[t]} key {k}`) end
+        -- end
+    end
+}
+
+local myTab = { 1, 2, 3, 4, 5 }
+
+if DEBUG then
+    DEBUG[myTab] = "myTab"
+    setmetatable(myTab, debugCheckNils)
+end</code></pre>
 
 Even better: `__index` is **only** called when a key is already `nil`.
 - That means we don't need the `if rawget(t, k) == nil` check at all—if SLua enters `__index`, the key is guaranteed to be missing, so we can just print the warning directly.
 - Still, `rawget()` is good to keep in mind for situations where you *do* need to inspect a table inside a metamethod without triggering `__index` again. *(Remember to disable `debugCheckNils` and clear `DEBUG` when you aren't debugging, since reading any intentionally `nil` key will trigger warnings.)*
-
-
-
-
 
 ### A constant (read-only) table
 
