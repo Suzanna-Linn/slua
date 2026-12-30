@@ -595,7 +595,277 @@ SLua has these "raw*" functions:
 
 Usually we use the raw* functions inside metamethods, not outside of them, to work with values directly, or to avoid infinite recursion (calling the metamethod over and over in a loop until the script fails with a `stack overflow` error).
 
-Here is a complete summary of all **22 metamethods** available in SLua (20 from Luau + 2 SLua-specific ones for `lljson`), grouped by functionality, followed by all the metatable and `raw*` functions—written to match the style of your documentation.
+### Custom operators: a `Time` type
+
+Metatables don't just handle missing keys, they also let us define how a table behaves with arithmetic operators, comparisons, and `tostring()`.
+
+Let's build a `Time` type that parses strings like `"1:40"` or `"1:05:00"`, lets us add, subtract, and compare times directly, and formats them back nicely when printed.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- time with operators
+local mt = {}
+
+local function Time(value)
+    local total = 0
+    if type(value) == "number" then
+        total = value
+    else
+        for _, part in string.split(value, ":") do
+            total = total * 60 + (tonumber(part) or 0)
+        end
+    end
+    return setmetatable({ seconds = total }, mt)
+end
+
+mt.__add = function(a, b)
+    return Time(a.seconds + b.seconds)
+end
+
+mt.__sub = function(a, b)
+    return Time(math.max(0, a.seconds - b.seconds))
+end
+
+mt.__eq = function(a, b)
+    return a.seconds == b.seconds
+end
+
+mt.__lt = function(a, b)
+    return a.seconds < b.seconds
+end
+
+mt.__tostring = function(t)
+    local h = t.seconds // 3600
+    local m = (t.seconds % 3600) // 60
+    local s = t.seconds % 60
+    return if h > 0
+        then string.format("%d:%02d:%02d", h, m, s)
+        else string.format("%d:%02d", m, s)
+end
+
+local t1 = Time("1:40")
+local t2 = Time("0:30")
+local t3 = Time("1:05:00")
+
+print(t1 + t2)                        --> 2:10
+print(Time("45:00") + Time("20:00"))  --> 1:05:00
+print(t3 - t1)                        --> 1:03:20
+print(t2 < t1)                        --> true
+print(Time("0:01:40") == t1)          --> true
+
+local times = {
+    Time("1:05:00"),
+    Time("0:30"),
+    Time("12:15"),
+    Time("1:40"),
+    Time("0:02:00"),
+}
+
+table.sort(times)
+
+print(table.unpack(times))  --> 0:30    1:40    2:00    12:15    1:05:00</code></pre>
+
+Let's look at how the pieces fit together:
+- In line 2 we create an empty metatable `mt`, and in line 13 `Time()` attaches it to a new table holding `{ seconds = total }`.
+- Notice that `mt` is declared above `Time()`, while its metamethods are added below `Time()` (lines 16–39). That's because `Time()` needs `mt` to exist, and `__add` and `__sub` need `Time()` to exist so they can return new `Time` objects.
+- `Time()` accepts either a string like `"1:05:00"` (converting hours, minutes, and seconds into total seconds in lines 9–11) or a number of seconds directly (lines 6–7), which `__add` and `__sub` pass to it.
+
+Now let's look at the metamethods we added to `mt`:
+- **`__add`** (lines 16–18) and **`__sub`** (lines 20–22) handle `+` and `-`. They return a new `Time` table instead of a plain number, so we can keep working with the result as a `Time` (like in lines 45–47). In `__sub`, `math.max(0, ...)` prevents negative times.
+- **`__eq`** (lines 24–26) handles `==` (and `~=`, which automatically negates `__eq`). Without `__eq`, <code class="language-slua">Time("0:01:40") == t1</code> in line 49 would be `false`, because by default SLua only considers two tables equal if they are the exact same table reference.
+- **`__lt`** (lines 28–30) handles `<` (and `>`, by swapping the two operands).
+  - Defining `__lt` also makes `table.sort(times)` in line 59 work automatically: `table.sort()` uses `<` internally, so it can now sort a list of `Time` tables from shortest to longest without needing a custom sort function.
+- **`__tostring`** (lines 32–39) tells SLua how to turn our table into text whenever `tostring()`, `print()`, or string interpolation is used.
+  - Because `print()` calls `tostring()` on every value it prints, lines 45–47 and line 61 display clean formatted times like `2:10` and `1:05:00` instead of a table address.
+
+### Advanced SL example: Linkset Data as a table
+
+In this final example, we combine several metamethods (`__index`, `__newindex`, `__len`, and `__iter`) with the **empty proxy table** pattern from `constantTable` to make Second Life's Linkset Data behave just like a normal SLua table.
+
+Instead of calling `ll.LinksetDataRead()`, `ll.LinksetDataWrite()`, and `ll.LinksetDataDelete()` everywhere in a script, we can read, write, count, delete, and loop over Linkset Data keys using standard table syntax.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- linkset data as a table
+local function lsdTable(tableName)
+    local prefix = if tableName and tableName ~= "" then `{tableName}_` else ""
+    local BATCH_SIZE = 25
+
+    local mt = {
+        __index = function(t, key)
+            local value = ll.LinksetDataRead(prefix .. tostring(key))
+            return if value ~= "" then lljson.sldecode(value) else nil
+        end,
+
+        __newindex = function(t, key, value)
+            local fullKey = prefix .. tostring(key)
+            if value ~= nil then
+                ll.LinksetDataWrite(fullKey, lljson.slencode(value))
+            else
+                ll.LinksetDataDelete(fullKey)
+            end
+        end,
+
+        __len = function(t)
+            return if prefix == ""
+                then ll.LinksetDataCountKeys()
+                else ll.LinksetDataCountFound("^" .. prefix)
+        end,
+
+        __iter = function(t)
+            local start = 1
+            local keys = {}
+            local i = 0
+            local done = false
+            local prefixLen = #prefix
+
+            return function()
+                i += 1
+                if i > #keys then
+                    if done then
+                        return nil
+                    end
+
+                    keys = if prefix == ""
+                        then ll.LinksetDataListKeys(start, BATCH_SIZE)
+                        else ll.LinksetDataFindKeys("^" .. prefix, start, BATCH_SIZE)
+
+                    if #keys == 0 then
+                        return nil
+                    end
+
+                    if #keys < BATCH_SIZE then
+                        done = true
+                    end
+
+                    start += #keys
+                    i = 1
+                end
+
+                local shortKey = string.sub(keys[i], prefixLen + 1)
+                return shortKey, t[shortKey]
+            end
+        end
+    }
+
+    return setmetatable({}, mt)
+end
+
+local config  = lsdTable("config")
+local players = lsdTable("players")
+local root    = lsdTable()  -- optional: no prefix
+
+config.channel = 42          -- stored in LSD as "config_channel"
+players.SuzannaLinn = 250    -- stored in LSD as "players_SuzannaLinn"
+players.RandomLinden = 100   -- stored in LSD as "players_RandomLinden"
+root.version = "1.0"         -- stored in LSD as "version"
+
+print(config.channel)        --> 42
+print(players.SuzannaLinn)   --> 250
+
+print(#config)               --> 1
+print(#players)              --> 2
+print(#root)                 --> 4 (assuming LSD started empty)
+
+for name, score in players do
+    print(name, score)
+end
+--> RandomLinden    100
+--> SuzannaLinn    250
+
+players.RandomLinden = nil   -- deletes "players_RandomLinden"
+print(#players)              --> 1</code></pre>
+
+Just like in `constantTable`, line 63 returns an empty table `{}` with our metatable attached.
+- Because the proxy table itself always stays empty, nothing is ever stored in SLua memory inside `config`, `players`, or `root`.
+- Every read always triggers `__index`, and every write, overwrite, or deletion (`= nil`) always triggers `__newindex`.
+
+Here is what each part does:
+- Namespaces via `prefix` (line 3): Passing a name like `"config"` or `"players"` (lines 66–67) prepends `"config_"` or `"players_"` to every Linkset Data key behind the scenes, letting us keep separate virtual tables inside the same Linkset Data. Leaving it empty (line 68) accesses all keys directly.
+- `__index` (lines 7–10): Reads the key from Linkset Data and decodes it with `lljson.sldecode()`.
+  - If the key doesn't exist, `ll.LinksetDataRead()` returns `""`, so we return `nil`.
+  - Using `lljson.slencode()` / `lljson.sldecode()` preserves SLua types (numbers, booleans, tables, vectors, etc.), even an empty string `""` encodes as `'""'`, so it won't be confused with a missing key.
+- `__newindex` (lines 12–19): When assigning a value, encodes it and writes it with `ll.LinksetDataWrite()`. When assigning `nil` (like in line 88), deletes the key with `ll.LinksetDataDelete()`.
+- `__len` (lines 21–25): Lets us use `#config` or `#players` (lines 78–80, 89) to count how many keys belong to that prefix without loading them all into memory.
+- `__iter` (lines 27–60): Lets us loop directly over a Linkset Data table with <code class="language-slua">for name, score in players do</code> (lines 82–84).
+  - `__iter` returns a single stateful iterator function (lines 34–59) that remembers its position (`start`, `keys`, `i`, `done`) across loop steps, fetching Linkset Data keys in chunks of `BATCH_SIZE` (`25`).
+  - For each key, line 57 strips the prefix back off and line 58 returns `shortKey, t[shortKey]`, where `t[shortKey]` triggers `__index` to fetch and decode the value.
+
+We can write `__iter` much more cleanly using a coroutine:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- linkset data as a table (with coroutine)
+local function lsdTable(tableName)
+    local prefix = if tableName and tableName ~= "" then `{tableName}_` else ""
+    local BATCH_SIZE = 25
+
+    local mt = {
+        __index = function(t, key)
+            local value = ll.LinksetDataRead(prefix .. tostring(key))
+            return if value ~= "" then lljson.sldecode(value) else nil
+        end,
+
+        __newindex = function(t, key, value)
+            local fullKey = prefix .. tostring(key)
+            if value ~= nil then
+                ll.LinksetDataWrite(fullKey, lljson.slencode(value))
+            else
+                ll.LinksetDataDelete(fullKey)
+            end
+        end,
+
+        __len = function(t)
+            return if prefix == ""
+                then ll.LinksetDataCountKeys()
+                else ll.LinksetDataCountFound("^" .. prefix)
+        end,
+
+        __iter = function(t)
+            return coroutine.wrap(function()
+                local start = 1
+                repeat
+                    local keys = if prefix == ""
+                        then ll.LinksetDataListKeys(start, BATCH_SIZE)
+                        else ll.LinksetDataFindKeys("^" .. prefix, start, BATCH_SIZE)
+
+                    for _, fullKey in keys do
+                        local shortKey = fullKey:sub(#prefix + 1)
+                        coroutine.yield(shortKey, t[shortKey])
+                    end
+
+                    start += #keys
+                until #keys < BATCH_SIZE
+            end)
+        end
+    }
+
+    return setmetatable({}, mt)
+end
+
+local config  = lsdTable("config")
+local players = lsdTable("players")
+local root    = lsdTable()  -- optional: no prefix
+
+config.channel = 42          -- stored in LSD as "config_channel"
+players.SuzannaLinn = 250    -- stored in LSD as "players_SuzannaLinn"
+players.RandomLinden = 100   -- stored in LSD as "players_RandomLinden"
+root.version = "1.0"         -- stored in LSD as "version"
+
+print(config.channel)        --> 42
+print(players.SuzannaLinn)   --> 250
+
+print(#config)               --> 1
+print(#players)              --> 2
+print(#root)                 --> 4 (assuming LSD started empty)
+
+for name, score in players do
+    print(name, score)
+end
+--> RandomLinden    100
+--> SuzannaLinn    250
+
+players.RandomLinden = nil   -- deletes "players_RandomLinden"
+print(#players)              --> 1</code></pre>
+
+Only `__iter` (lines 27–43) has changed here:
+- `coroutine.wrap()` (line 28) returns an iterator function, just like our closure did before, so `for name, score in players do` works identically.
+- Instead of tracking `keys`, `i`, and `done` manually between calls, the function simply loops through each batch, pauses at `coroutine.yield(shortKey, t[shortKey])` (line 37) to pass the next pair to the `for` loop, and resumes right where it left off on the next step.
+- When the `repeat ... until` loop ends (line 41), the coroutine finishes and the `for` loop stops.
 
 ### Summary
 
