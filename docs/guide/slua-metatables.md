@@ -594,3 +594,62 @@ SLua has these "raw*" functions:
 - **`rawlen(t)`** : to get the length of the table without triggering `__len`.
 
 Usually we use the raw* functions inside metamethods, not outside of them, to work with values directly, or to avoid infinite recursion (calling the metamethod over and over in a loop until the script fails with a `stack overflow` error).
+
+Here is a complete summary of all **22 metamethods** available in SLua (20 from Luau + 2 SLua-specific ones for `lljson`), grouped by functionality, followed by all the metatable and `raw*` functions—written to match the style of your documentation.
+
+### Summary
+
+All metamethods are predefined keys starting with `__` (double underscore). Most hold a **function**, though a few accept a **table** or a **value/string**.
+
+##### Table access & modification
+- **`__index`** *(function `(t, key)` or table)*: Triggered when reading a key that doesn't exist (`nil`) in the table.
+- **`__newindex`** *(function `(t, key, value)` or table)*: Triggered when assigning a value to a key that doesn't exist (`nil`) in the table.
+
+##### Length
+- **`__len`** *(function `(t)`)*: Triggered by the `#` length operator (`#t`).
+
+##### iteration
+- **`__iter`** *(function `(t)`)*: Triggered by generalized `for` loops (`for k, v in t do`). Should return an iterator function (such as a custom closure or next), optionally followed by a state value and an initial key (both default to nil if omitted).
+
+##### Operators (arithmetic & concatenation)
+- **`__add`** *(function `(left, right)`)*: Addition (`+`).
+- **`__sub`** *(function `(left, right)`)*: Subtraction (`-`).
+- **`__mul`** *(function `(left, right)`)*: Multiplication (`*`).
+- **`__div`** *(function `(left, right)`)*: Division (`/`).
+- **`__idiv`** *(function `(left, right)`)*: Floor division (`//`).
+- **`__mod`** *(function `(left, right)`)*: Modulo (`%`).
+- **`__pow`** *(function `(left, right)`)*: Exponentiation (`^`).
+- **`__unm`** *(function `(t)`)*: Unary minus (`-t`).
+- **`__concat`** *(function `(left, right)`)*: Concatenation (`..`).
+
+##### Comparisons
+- **`__eq`** *(function `(left, right)`)*: Equality (`==`, and automatically `~=` via `not (a == b)`).
+- **`__lt`** *(function `(left, right)`)*: Less than (`<`, and automatically `>` by swapping operands).
+- **`__le`** *(function `(left, right)`)*: Less than or equal (`<=`, and automatically `>=` by swapping operands).
+
+Comparison metamethods only run if both operands are tables that share the same metamethod function (the same reference to the function).
+
+##### String conversion
+- **`__tostring`** *(function `(t)`)*: Triggered by `tostring(t)` (and `print(t)` / string interpolation). Should return a `string`.
+
+##### Calling
+- **`__call`** *(function `(t, ...)`)*: Triggered when calling a table as if it were a function (`t(...)`).
+
+##### Protection & memory (garbage collection)
+- **`__metatable`** *(any non-`nil` value)*: Protects the metatable. When set, `getmetatable(t)` returns this value instead of the actual metatable, and `setmetatable(t, ...)` throws an error.
+- **`__mode`** *(string: `"k"`, `"v"`, or `"kv"`)*: Makes a weak table so keys (`"k"`), values (`"v"`), or both (`"kv"`) don't prevent garbage collection.
+
+##### SLua JSON serialization (`lljson`)
+- **`__tojson`** *(function `(t, ctx)`)*: Called by `lljson.encode()` and `lljson.slencode()`. Returns an alternative value/table to be serialized as JSON in place of `t`. `ctx` is a table `{ mode = "json" | "sljson", tight = boolean }` describing the encoding context.
+- **`__jsonhint`** *(string: `"array"` or `"object"`)*: Tells `lljson.encode()` whether to serialize the table as a JSON array (`[]`) or a JSON object (`{}`), useful for empty or sparse/mixed tables.
+
+##### Metatable functions
+- **`setmetatable(t, mt)`**: Attaches `mt` as the metatable of `t` (or removes it if `mt` is `nil`) and returns `t`. Raises an error if `t` already has a protected metatable (`__metatable`).
+- **`getmetatable(obj)`**: Returns the metatable of `obj` (or `nil` if it has none). If the metatable has a `__metatable` field, returns that value instead.
+
+##### `raw*` functions (bypassing metamethods)
+Usually used inside metamethods to avoid infinite recursion (stack overflow), or when you want direct access without triggering custom behavior:
+- **`rawget(t, k)`**: Reads `t[k]` directly, bypassing `__index`.
+- **`rawset(t, k, v)`**: Sets `t[k] = v` directly, bypassing `__newindex`.
+- **`rawlen(t)`**: Returns the length `#t` of a table or string directly, bypassing `__len`.
+- **`rawequal(a, b)`**: Compares `a` and `b` directly (same type and value/reference), bypassing `__eq`.
