@@ -208,15 +208,15 @@ end
 
 flatVectorMt.__index = flatVector
 
-flatVectorMt.___add = function(left, right)
+flatVectorMt.__add = function(left, right)
     return flatVector:new(left.x + right.x, left.y + right.y)
 end
 
-flatVectorMt.___sub = function(left, right)
+flatVectorMt.__sub = function(left, right)
     return flatVector:new(left.x - right.x, left.y - right.y)
 end
 
-flatVectorMt.___mul = function(left, right)
+flatVectorMt.__mul = function(left, right)
     if type(right) == "number" then
         return flatVector:new(left.x * right, left.y * right)
     elseif type(left) == "number" then
@@ -226,7 +226,7 @@ flatVectorMt.___mul = function(left, right)
     end
 end
 
-flatVectorMt.___tostring = function(self)
+flatVectorMt.__tostring = function(self)
     return "<" .. self.x .. ", " .. self.y .. ">"
 end
 
@@ -245,7 +245,7 @@ print(myVec1 - myVec2)             --> <-2, -2>
 print(myVec1 * 3)                  --> <3, 6>
 print(myVec1 * myVec2)             --> 11</code></pre>
 
-We declare `flatVectorMt` on line 3 so `new()` can reference it, and populate it on lines 30–54 after `new()` is defined:
+We declare `flatVectorMt` on line 3 so `new()` can reference it, and populate it on lines 30–52 after `new()` is defined:
 - `__add` (lines 32–34) and `__sub` (lines 36–38) handle `+` and `-`, returning a new `flatVector`. Because binary operators take two operands (`left` and `right`, often also named `a` and `b`), they don't have a `self`.
 - `__mul` (lines 40–48) supports two different operations with `*`:
   - Scaling a vector by a number (`myVec1 * 3` or `3 * myVec1`), returning a new `flatVector`.
@@ -651,7 +651,7 @@ Multiple inheritance has two parts in `Pegasus`:
 
 **The constructor (lines 10–19)**
 - Line 11 builds a complete `Horse` instance (with `name`, `age`, `color`, and metatable `Pegasus`).
-- Lines 12–16 create a temporary `Eagle` instance and copy over any properties that aren't already set (`if not instance[k] then`), bringing in `wingspan` without overwriting `name` or `age`.
+- Lines 12–16 create a temporary `Eagle` instance and copy over any properties that aren't already set (`rawget(instance, k) == nil`), bringing in `wingspan` without overwriting `name` or `age`.
 - Line 17 adds `Pegasus`'s own `aura` property.
 
 ### Encapsulation and complete objects: a `Set` class
@@ -679,7 +679,7 @@ function Set:new(...)
     for index, element in ipairs(iset) do
         set[element] = true
     end
-    local res = setmetatable({ _set = set }, Set)
+    local res = setmetatable({ _set = set }, self)
     table.freeze(res)
     return res
 end
@@ -863,13 +863,13 @@ end</code></pre>
 ##### How the `Set` class works
 
 **Dual metatables (lines 3–10)**
-- `Set` itself is the metatable assigned to every set *instance* (`Set.__index = Set` on line 3).
-- The anonymous table in `setmetatable(Set, ...)` (lines 5–10) is the metatable for the `Set` *class* table.
+- `Set` itself is the metatable assigned to every set *instance* (`Set.__index = Set` on line 4).
+- The anonymous table in `setmetatable(Set, ...)` (lines 6–10) is the metatable for the `Set` *class* table.
 - It defines `__call` so we can write `Set("a", "b")` or `Set{"a", "b"}` instead of `Set:new(...)`.
 
 **Flexible constructor (lines 12–21)**
 - Line 13 uses `typeof((...))` to accept either a single array table (`Set({"apple", "banana"})` or `Set{"apple", "banana"}`) or separate arguments (`Set("apple", "banana")`).
-  - The extra parentheses in perform expression adjustment, forcing ... to evaluate to a single value (the first argument, or nil if none were passed) so calling Set() with no arguments doesn't error inside typeof().
+  - The extra parentheses perform expression adjustment, forcing `...` to evaluate to a single value (the first argument, or `nil` if none were passed) so calling `Set()` with no arguments doesn't error inside `typeof()`.
 - Line 16 stores each element as a **key** with value `true` (`set[element] = true`), automatically discarding any duplicates.
 
 **Encapsulation — "safe but minimal" (lines 18–19, 34–41, 86)**
@@ -983,7 +983,7 @@ end</code></pre>
 
 Notice two details in the tests above:
 - **Element order is arbitrary** : Because sets store elements as hash keys in `_set`, the exact order printed by `tostring()` or returned by `pop()` can vary.
-- **Testing expected errors with `pcall()` (lines 63–65)** : Wrapping `veggies:remove("pizza")` in `pcall()` catches the `assert()` error cleanly instead of crashing the script, letting us verify that error handling works as intended.
+- **Testing expected errors with `pcall()` (lines 61–63)** : Wrapping `veggies:remove("pizza")` in `pcall()` catches the `assert()` error cleanly instead of crashing the script, letting us verify that error handling works as intended.
 
 ### Summary
 
