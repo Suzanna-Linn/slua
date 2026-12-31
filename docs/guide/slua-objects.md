@@ -10,8 +10,8 @@ In SLua, Object-Oriented Programming (OOP) is a way of organizing code so it sta
 - An object holds both its own data (**properties**, like a name, position, or coordinates) and the functions that work with that data (**methods**, like drawing, moving, or calculating a distance).
 
 To understand how objects are structured, it helps to separate two ideas:
-- **Class (blueprint):** A template that defines what properties and methods an object has. You don't use a blueprint directly, you use it to create objects.
-- **Object (instance):** A specific entity created from a class, holding its own individual data.
+- **Class (blueprint)** : A template that defines what properties and methods an object has. You don't use a blueprint directly, you use it to create objects.
+- **Object (instance)** : A specific entity created from a class, holding its own individual data.
   - For example, `Animal` is a class (the blueprint), while a specific dog named `"Buddy"` or a cat named `"Whiskers"` is an instance (an object built from that blueprint).
 
 Unlike some other languages, SLua doesn't have built-in `class` or `new` keywords.
@@ -19,10 +19,10 @@ Unlike some other languages, SLua doesn't have built-in `class` or `new` keyword
 - Because it uses the same table system, OOP in SLua stays lightweight, fast, and flexible.
 
 OOP is built around four core ideas that we will see in action across this page:
-- **Encapsulation:** Bundling data and methods together into a single object, keeping related logic in one place and protecting internal details when needed.
-- **Abstraction:** Exposing a simple, clear interface (like calling a method or using `+`) while hiding the implementation details behind it.
-- **Inheritance:** Creating a new "child" class from an existing "parent" class so the child automatically reuses the parent's properties and methods, only adding or changing what makes it unique.
-- **Polymorphism:** Allowing different child classes to respond differently to the same method call; for instance, a `Horse` and an `Eagle` both have a `speak()` method, but each produces its own sound.
+- **Encapsulation** : Bundling data and methods together into a single object, keeping related logic in one place and protecting internal details when needed.
+- **Abstraction** : Exposing a simple, clear interface (like calling a method or using `+`) while hiding the implementation details behind it.
+- **Inheritance** : Creating a new "child" class from an existing "parent" class so the child automatically reuses the parent's properties and methods, only adding or changing what makes it unique.
+- **Polymorphism** : Allowing different child classes to respond differently to the same method call; for instance, a `Horse` and an `Eagle` both have a `speak()` method, but each produces its own sound.
 
 We will build these ideas step by step: first by looking at how a single class works under the hood with a practical `FlatVector` object, then by exploring inheritance and polymorphism with an `Animal` hierarchy, and finally by putting everything together in a complete, reusable `Set` class.
 
@@ -636,13 +636,13 @@ print(select(2, pcall(h.ascendToOlympus, h)))   --> attempt to call a nil value<
 
 Multiple inheritance has two parts in `Pegasus`:
 
-**The lookup (lines 4–8):**
+**The lookup (lines 4–8)**
 - Instead of pointing `__index` to a single table, we assign a function `return Horse[key] or Eagle[key]`.
 - Calling `p:fly()` checks `Pegasus` (nil) → `Horse["fly"]` (nil) → `Eagle["fly"]` (found!).
 - Calling `p:introduce()` checks `Horse["introduce"]`, which walks up `Horse`'s own metatable to `Animal` and finds it there.
 - Because `Horse[key]` comes first, if both `Horse` and `Eagle` define a method with the same name, `Horse`'s version takes priority (unless `Pegasus` overrides it, like `speak()` in lines 25–27).
 
-**The constructor (lines 10–19):**
+**The constructor (lines 10–19)**
 - Line 11 builds a complete `Horse` instance (with `name`, `age`, `color`, and metatable `Pegasus`).
 - Lines 12–16 create a temporary `Eagle` instance and copy over any properties that aren't already set (`if not instance[k] then`), bringing in `wingspan` without overwriting `name` or `age`.
 - Line 17 adds `Pegasus`'s own `aura` property.
@@ -855,38 +855,38 @@ end</code></pre>
 
 ##### How the `Set` class works
 
-**Dual metatables (lines 2–10):**
+**Dual metatables (lines 2–10)**
 - `Set` itself is the metatable assigned to every set *instance* (`Set.__index = Set` on line 3).
 - The anonymous table in `setmetatable(Set, ...)` (lines 5–10) is the metatable for the `Set` *class* table.
 - It defines `__call` so we can write `Set("a", "b")` or `Set{"a", "b"}` instead of `Set:new(...)`, and `__iter = pairs` in case someone iterates over the `Set` class table directly (when `__call` is set on a table, generalized iteration would otherwise look at `__call` if `__iter` is missing).
 
-**Flexible constructor (lines 12–21):**
+**Flexible constructor (lines 12–21)**
 - Line 13 uses `typeof(...)` to accept either a single array table (`Set({"apple", "banana"})` or `Set{"apple", "banana"}`) or separate arguments (`Set("apple", "banana")`).
 - Line 16 stores each element as a **key** with value `true` (`set[element] = true`), automatically discarding any duplicates.
 
-**Encapsulation — "safe but minimal" (lines 18–19, 34–41, 86):**
+**Encapsulation — "safe but minimal" (lines 18–19, 34–41, 86)**
 - Instead of placing elements directly at the top level of the instance (where an element named `"add"` or `"clear"` would collide with a method name!), we store them inside a private table `self._set`. Starting internal fields with `_` is the SLua convention marking them as private.
 - `table.freeze(res)` (line 19) freezes the outer instance wrapper `{ _set = set }`. Because `table.freeze()` is shallow, it stops accidental mistakes like adding or overwriting fields directly on the instance (`mySet.foo = 1` throws an error), while still allowing `Set` methods to modify `self._set`.
 - It doesn't block someone who intentionally accesses `mySet._set`, and that is by design: SLua favors lightweight code that protects against common mistakes without heavy overhead.
 - `assert()` is used selectively where errors matter: `remove()` (line 35) raises an error if the element isn't present (while `discard()` on lines 39–41 silently ignores missing elements), and `isdisjoint()` and the operators verify that arguments are actually `Set`s with `getmetatable(...) == Set`.
 
-**Arithmetic operators and mixed-type dispatch (lines 95–143):**
+**Arithmetic operators and mixed-type dispatch (lines 95–143)**
 - `__add` (`+`, union), `__mul` (`*`, intersection), `__sub` (`-`, difference), and `__pow` (`^`, symmetric difference) all return a new `Set`.
 - What happens if you mix a `Set` with another type using `+`?
   - `mySet + "Hello"` or `42 + mySet`: only `mySet` has `__add`, so `Set.__add` runs and throws `"Operands must be of type Set"`.
   - `mySet + myVec` (where `myVec` is a `flatVector` that *also* defines `__add`): SLua checks the **left** operand first (`mySet`), runs `Set.__add`, and throws `"Operands must be of type Set"`.
   - `myVec + mySet`: SLua checks the left operand (`myVec`) first and runs `flatVector.__add`, which doesn't check types and will fail when trying to read `.x` from `mySet`.
 
-**Comparison operators and why `__le` matters (lines 145–181):**
+**Comparison operators and why `__le` matters (lines 145–181)**
 - SLua has metamethods for `__eq` (`==`), `__lt` (`<`), and `__le` (`<=`), and derives the remaining three automatically:
   - `a ~= b` runs `not (a == b)` using `__eq`.
   - `a > b` runs `b < a` using `__lt`.
   - `a >= b` runs `b <= a` using `__le`.
 - If `__le` is omitted, SLua falls back to `not (b < a)` using `__lt`, which only works when every pair of values has a strict total order. That fallback breaks in two cases:
-  - **Numbers with `NaN`:** any comparison with `NaN` is `false`, so `not (b < a)` would wrongly evaluate to `true`.
-  - **Partial orders like sets:** for `A = Set{1}` and `B = Set{2}`, `B < A` is `false`, so `not (B < A)` would wrongly say `A <= B` is `true`! Defining `__le` explicitly (lines 175–181) ensures subset checks work properly.
+  - **Numbers with `NaN`** : any comparison with `NaN` is `false`, so `not (b < a)` would wrongly evaluate to `true`.
+  - **Partial orders like sets** : for `A = Set{1}` and `B = Set{2}`, `B < A` is `false`, so `not (B < A)` would wrongly say `A <= B` is `true`! Defining `__le` explicitly (lines 175–181) ensures subset checks work properly.
 
-**SLua integration (lines 183–197):**
+**SLua integration (lines 183–197)**
 - `__len` enables `#mySet`, `__iter` enables `for element in mySet do`, and `__tostring` formats the elements when printing.
 
 ##### Using and testing `Set`
@@ -970,6 +970,33 @@ print("Do fruits have pizza?", tostring(fruits:has("pizza")))    --> false
 print("Length of fruits:", #fruits)                              --> 8</code></pre>
 
 Notice two details in the tests above:
-- **Element order is arbitrary:** Because sets store elements as hash keys in `_set`, the exact order printed by `tostring()` or returned by `pop()` can vary.
+- **Element order is arbitrary** : Because sets store elements as hash keys in `_set`, the exact order printed by `tostring()` or returned by `pop()` can vary.
 - **Testing expected errors with `pcall()` (lines 63–65)** : Wrapping `veggies:remove("pizza")` in `pcall()` catches the `assert()` error cleanly instead of crashing the script, letting us verify that error handling works as intended.
 
+### Summary
+
+SLua implements Object-Oriented Programming using tables, metatables, and a handful of lightweight conventions.
+
+**Standard class blueprint**
+- **Combined class & metatable** : Store methods and instance metamethods in one table with `MyClass.__index = MyClass`.
+- **Constructor (`:new`)** : Build the instance table and attach the metatable with `setmetatable({ ... }, self)`. Using `self` instead of hardcoding `MyClass` lets subclasses reuse the constructor.
+- **Direct class calls (`__call`)** : Attach a separate metatable to the class table itself (`setmetatable(MyClass, { __call = function(t, ...) return MyClass:new(...) end })`) to instantiate with `MyClass(...)` instead of `MyClass:new(...)`.
+
+**Methods, `self`, and operators**
+- **Colon syntax (`:`)** : Defining `function MyClass:method(...)` gives the function an automatic `self` parameter; calling `obj:method(...)` passes `obj` as `self`.
+- **Method chaining** : Returning `self` from action or setter methods allows chaining calls like `obj:step1():step2()`.
+- **Operators** : Binary metamethods (`__add`, `__sub`, `__mul`, `__eq`, `__lt`, `__le`, etc.) receive `(left, right)` and use `.` instead of `:` because they have no `self`.
+- **Explicit `__le`** : Always define `__le` if values can lack a strict total order (such as subsets in `Set` or floating-point `NaN`), rather than letting SLua fall back to `not (b < a)`.
+
+**Inheritance & polymorphism**
+- **Single inheritance** : Set `Child.__index = Child` and `setmetatable(Child, { __index = Parent })`.
+- **Reusing the parent constructor** : Call `Parent.new(self, ...)` with `.` (not `:`) inside `Child:new()` so the new instance receives `Child`'s metatable.
+- **Overriding methods** : Defining a method with the same name on `Child` overrides `Parent`'s version.
+- **Metamethods in subclasses** : Metamethods like `__tostring` are read directly from an instance's metatable rather than through `__index`, so subclasses define their own when needed.
+- **Abstract base classes** : Add `assert(self ~= BaseClass, ...)` inside `BaseClass:new()` to prevent creating instances of a class meant only to be inherited.
+- **Multiple inheritance** : Point `__index` on the child class's metatable to a lookup function (`return ParentA[key] or ParentB[key]`) and copy non-conflicting properties from additional parents in `new()`.
+
+**Encapsulation & safety ("safe but minimal")**
+- **Private fields (`_`)** : Prefix internal properties with `_` (such as `self._set`) by convention to signal they shouldn't be accessed directly.
+- **Shallow protection (`table.freeze`)** : Freezing the instance table prevents accidental typos or stray keys on the object itself while still letting methods mutate nested internal tables like `self._set`.
+- **Type checks (`getmetatable` & `assert`)** : SLua favors speed and minimal checks, trusting callers by default; when validation is important, check `getmetatable(obj) == MyClass` with `assert()`, and test expected failures with `pcall()`.
