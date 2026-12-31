@@ -13,7 +13,7 @@ We have already used iterators with tables:
 - `ipairs()`: to iterate over an array
 - `pairs()`: to iterate over a dictionary
 
-And there is also the generalized iteration::
+And there is also the generalized iteration:
 - <code class="language-slua">for key, value in myTab do</code>
 
 Those are the built-in ways to iterate over tables in SLua. We can write our own iterators.
@@ -57,12 +57,12 @@ When the `for` loop is about to start, it calls our function `iterRandom()`. Our
 
 This is how our function works:
 - `iterRandom()` returns a function, an anonymous function, and this function will be called on each iteration, until it returns `nil`.
-- The anonymous iterator function gets a random number and returns `nil` if it is 0, finishing the loop. Until it gets a 0 the `for` loop will keep generatings random numbers from 1 to 10.
+- The anonymous iterator function gets a random number and returns `nil` if it is 0, finishing the loop. Until it gets a 0 the `for` loop will keep generating random numbers from 1 to 10.
 - `iterRandom()` is called once, before starting to loop.
 - The returned anonymous function is called in each iteration of the loop, until it returns `nil`.
 - The anonymous function returns a single random number each time that it is called.
 
-Iterators are useful for iterate over anything that a single `for` loop could not do.
+Iterators are useful for iterating over anything that a single `for` loop could not do.
 - They allow us to iterate through structures that are not indexed by numbers.
 - They also help us organize our code by keeping iterators together with the tables that they iterate over.
 - An iterator can generate results from any data structure; with `ipairs()` / `pairs()` we are limited to the basic structures.
@@ -141,7 +141,7 @@ The question is the same: the variable `count` is in `createCounter()`, and `cre
 
 And there is more:
 
-### Closures examples 2
+### Closures example 2
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- closure counter (two counters)
 
@@ -275,7 +275,7 @@ The basic way to use it is in the lines 36-38.
 `sortedPairs()` has a second, optional, parameter that is the function to be used with `table.sort()`.
 - In lines 40-44 we are sorting in descending alphabetical order.
 
-Let's look at sortedPairs(), lines 21-34.
+Let's look at `sortedPairs()`, lines 21-34.
 - The parameters are the table to sort and iterate over, and the optional sorting function.
 - `keys` is the array with the keys to be sorted. We create it in lines 24-26.
 - In line 27, with `table.sort()` there is no problem if the function `fn` is `nil`, we pass `nil` and `table.sort()` sorts by default without a sorting function.
@@ -323,7 +323,7 @@ until word == nil</code></pre>
 We use `pairs()` without a `for` loop:
 - We call `pairs()` with our dictionary in line 21.
 - Now `iter` is the function returned by `pairs()`.
-- In lines 24-29, we call this function in each iteration and to get the next entry in the dictionary until it returns `nil`.
+- In lines 24-29, we call this function in each iteration to get the next entry in the dictionary until it returns `nil`.
 - In line 25, the function `iter()`, returned by `pairs()`, returns two values: the key and the value in the table.
 - On the first iteration of the loop the variable `word` in `iter(dictionary, word)` is `nil`, so `iter()` returns the first entry in the table.
 - `iter()` returns `nil` after the last value, and we check for this `nil`.
@@ -344,3 +344,120 @@ Instead of creating a closure, `pairs()` returns three things to the `for` loop:
 The `for` loop then passes `(table, previousKey)` back into that function on every step.
 
 In line 21 we only grab the first return value (`iter`), and we pass `dictionary` and `word` into `iter(dictionary, word)` manually in the `repeat` loop.
+
+### Enclosing script-wide variables
+
+In Second Life scripts, it is common to keep variables at the top level of the script so that functions and event handlers can remember values between events.
+
+Let's look at a simple door script written without a closure:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- no closure
+
+local isOpen = false
+
+local function door()
+    if isOpen then
+        print("Closing the door...")
+        -- something to close the door
+        isOpen = false
+    else
+        print("Opening the door...")
+        -- something to open the door
+        isOpen = true
+    end
+end
+
+function LLEvents.touch_start(events)
+    door()
+end</code></pre>
+
+This works, and for a small script it is perfectly fine.
+- In line 3, `isOpen` is a script-wide local variable.
+- Every time the object is touched (lines 17-19), `door()` reads and updates `isOpen` to remember whether the door is open or closed.
+- The downside is that `isOpen` is exposed to the entire script. As a script grows larger, having many script-wide variables makes it easier for another function to read or modify them by mistake.
+
+We can use a closure to keep `isOpen` private to the function that actually needs it:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- with closure
+
+local function doorClosure()
+    local isOpen = false
+    return function()
+        if isOpen then
+            print("Closing the door...")
+            -- something to close the door
+            isOpen = false
+        else
+            print("Opening the door...")
+            -- something to open the door
+            isOpen = true
+        end
+    end
+end
+
+local door = doorClosure()
+
+function LLEvents.touch_start(events)
+    door()
+end</code></pre>
+
+Let's see how this version works:
+- In line 4, `isOpen` is now declared inside `doorClosure()`, not at the top level of the script.
+- Lines 5-15 return an anonymous closure that captures `isOpen` as an upvalue.
+- In line 18, we call `doorClosure()` once and store the returned function in `door`.
+- When `LLEvents.touch_start` calls `door()` (lines 20-22), it toggles `isOpen` just like before.
+- The difference is that `isOpen` is completely hidden from the rest of the script. Nothing outside `door` can access or change it accidentally.
+- As an extra benefit, if we ever wanted two independent doors in the same script, we could simply call `doorClosure()` twice to get two separate closures, each with its own `isOpen` upvalue.
+
+### Grouping data and functions
+
+So far, our generator functions (`createCounter()`, `doorClosure()`) have returned a single closure.
+
+We can also return a table containing multiple closures created inside the same function. As we saw earlier, when multiple closures capture the same local variable, they all share a reference to that same upvalue.
+
+This lets us bundle data and the functions that work on that data together:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- to do list
+
+local function todoList()
+    local items = {}
+    return {
+        add = function(item)  -- add
+            table.insert(items, item)
+        end,
+        done = function(item)  -- done
+            local index = table.find(items, item)
+            if index then
+                table.remove(items, index)
+            end
+        end,
+        list = function()  -- list
+            print(table.concat(items, ", "))
+        end
+    }
+end
+
+local tasksList = todoList()
+tasksList.add("task1")
+tasksList.add("task2")
+tasksList.list()  -- > task1, task2
+tasksList.done("task1")
+tasksList.list()  -- > task2
+
+local issuesList = todoList()
+issuesList.add("issue1")
+issuesList.list()  -- > issue1</code></pre>
+
+Let's look at `todoList()`, lines 3-19:
+- In line 4, we create a local table `items` that will hold the entries of the list.
+- In lines 5-18, instead of returning a single function, `todoList()` returns a dictionary containing three closures: `add` (lines 6-8), `done` (lines 9-14), and `list` (lines 15-17).
+- All three closures share the same `items` table as an upvalue. When `add()` inserts an entry, `list()` can display it and `done()` can find and remove it.
+- Just like before, `items` is private to those closures. Code outside `todoList()` cannot reach `items` directly, it can only interact with the list through `add`, `done`, and `list`.
+
+Now look at how we use it:
+- In line 21, we call `todoList()` to create `tasksList`, then add two tasks, print them, mark `"task1"` as done, and print the list again (lines 22-26).
+- In line 28, we call `todoList()` a second time to create `issuesList`.
+- Each call to `todoList()` creates a brand-new `items` table and a new set of closures pointing to it, so `tasksList` and `issuesList` stay completely separate.
+
+Bundling private data together with the functions that operate on it works very much like an object in object-oriented programming. We will look at objects in detail on another page, though closures like this are already a clean way to keep data and functions grouped together with true privacy.
+
