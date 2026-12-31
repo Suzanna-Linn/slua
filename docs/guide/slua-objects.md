@@ -217,9 +217,9 @@ flatVectorMt.__sub = function(left, right)
 end
 
 flatVectorMt.__mul = function(left, right)
-    if type(right) == "number" then
+    if typeof(right) == "number" then
         return flatVector:new(left.x * right, left.y * right)
-    elseif type(left) == "number" then
+    elseif typeof(left) == "number" then
         return flatVector:new(right.x * left, right.y * left)
     else
         return left.x * right.x + left.y * right.y
@@ -250,7 +250,7 @@ We declare `flatVectorMt` on line 3 so `new()` can reference it, and populate it
 - `__mul` (lines 40–48) supports two different operations with `*`:
   - Scaling a vector by a number (`myVec1 * 3` or `3 * myVec1`), returning a new `flatVector`.
   - Calculating the dot product of two vectors (`myVec1 * myVec2`), returning a `number`.
-  - Because a table can only have one `__mul` key and SLua parameters don't have fixed types, we inspect `type(right)` and `type(left)` inside the same function to decide which operation to run.
+  - Because a table can only have one `__mul` key and SLua parameters don't have fixed types, we inspect `typeof(right)` and `typeof(left)` inside the same function to decide which operation to run.
 
 Notice that `__add`, `__sub`, and the dot-product branch of `__mul` don't check whether both operands are actually `flatVector`s.
 - This reflects SLua's lightweight philosophy: prioritizing speed and low memory overhead by trusting the scripter to pass valid values rather than spending script time validating every argument.
@@ -299,9 +299,9 @@ function flatVector.__sub(left, right)
 end
 
 function flatVector.__mul(left, right)
-    if type(right) == "number" then
+    if typeof(right) == "number" then
         return flatVector:new(left.x * right, left.y * right)
-    elseif type(left) == "number" then
+    elseif typeof(left) == "number" then
         return flatVector:new(right.x * left, right.y * left)
     else
         return left.x * right.x + left.y * right.y
@@ -341,7 +341,7 @@ local flatVector = {}
 
 setmetatable(flatVector, {
     __call = function(t, ...)
-        return flatVector:new(...)
+        return t:new(...)
     end
 })
 
@@ -383,9 +383,9 @@ function flatVector.__sub(left, right)
 end
 
 function flatVector.__mul(left, right)
-    if type(right) == "number" then
+    if typeof(right) == "number" then
         return flatVector:new(left.x * right, left.y * right)
-    elseif type(left) == "number" then
+    elseif typeof(left) == "number" then
         return flatVector:new(right.x * left, right.y * left)
     else
         return left.x * right.x + left.y * right.y
@@ -637,9 +637,9 @@ print("\n--- 5. UNIQUE METHODS ---")
 p:ascendToOlympus()  --> Hercules glows with a Celestial aura and ascends to Mount Olympus!
 
 print("\n--- 6. ERROR CHECKING ---")
-print(select(2, pcall(h.fly, h)))               --> attempt to call a nil value
-print(select(2, pcall(e.gallop, e)))            --> attempt to call a nil value
-print(select(2, pcall(h.ascendToOlympus, h)))   --> attempt to call a nil value</code></pre>
+print(select(2, pcall(function() h:fly() end)))              --> attempt to call a nil value
+print(select(2, pcall(function() e:gallop() end)))           --> attempt to call a nil value
+print(select(2, pcall(function() h:ascendToOlympus() end)))  --> attempt to call a nil value</code></pre>
 
 Multiple inheritance has two parts in `Pegasus`:
 
@@ -679,7 +679,7 @@ function Set:new(...)
     for index, element in ipairs(iset) do
         set[element] = true
     end
-    local res = setmetatable({ _set = set }, self)
+    local res = setmetatable({ _set = set }, Set)
     table.freeze(res)
     return res
 end
@@ -759,10 +759,10 @@ end
 function Set.__add(A, B)  -- union
     assert(getmetatable(A) == Set and getmetatable(B) == Set, "Operands must be of type Set")
     local res = {}
-    for element in pairs(A._set) do
+    for element in A._set do
         table.insert(res, element)
     end
-    for element in pairs(B._set) do
+    for element in B._set do
         table.insert(res, element)
     end
     return Set(res)
@@ -771,7 +771,7 @@ end
 function Set.__mul(A, B)  -- intersection
     assert(getmetatable(A) == Set and getmetatable(B) == Set, "Operands must be of type Set")
     local res = {}
-    for element in pairs(A._set) do
+    for element in A._set do
         if B._set[element] then
             table.insert(res, element)
         end
@@ -782,7 +782,7 @@ end
 function Set.__sub(A, B)  -- difference
     assert(getmetatable(A) == Set and getmetatable(B) == Set, "Operands must be of type Set")
     local res = {}
-    for element in pairs(A._set) do
+    for element in A._set do
         if not B._set[element] then
             table.insert(res, element)
         end
@@ -793,12 +793,12 @@ end
 function Set.__pow(A, B)  -- symmetric difference
     assert(getmetatable(A) == Set and getmetatable(B) == Set, "Operands must be of type Set")
     local res = {}
-    for element in pairs(A._set) do
+    for element in A._set do
         if not B._set[element] then
             table.insert(res, element)
         end
     end
-    for element in pairs(B._set) do
+    for element in B._set do
         if not A._set[element] then
             table.insert(res, element)
         end
@@ -808,12 +808,12 @@ end
 
 function Set.__eq(A, B)  -- equal
     assert(getmetatable(A) == Set and getmetatable(B) == Set, "Operands must be of type Set")
-    for element in pairs(A._set) do
+    for element in A._set do
         if not B._set[element] then
             return false
         end
     end
-    for element in pairs(B._set) do
+    for element in B._set do
         if not A._set[element] then
             return false
         end
@@ -823,12 +823,12 @@ end
 
 function Set.__lt(A, B)  -- proper subset
     assert(getmetatable(A) == Set and getmetatable(B) == Set, "Operands must be of type Set")
-    for element in pairs(A._set) do
+    for element in A._set do
         if not B._set[element] then
             return false
         end
     end
-    for element in pairs(B._set) do
+    for element in B._set do
         if not A._set[element] then
             return true
         end
@@ -838,8 +838,10 @@ end
 
 function Set.__le(A, B)  -- subset or equal
     assert(getmetatable(A) == Set and getmetatable(B) == Set, "Operands must be of type Set")
-    for k in pairs(A._set) do
-        if not B._set[k] then return false end
+    for element in A._set do
+        if not B._set[element] then
+            return false
+        end
     end
     return true
 end
@@ -849,12 +851,12 @@ function Set:__len()
 end
 
 function Set:__iter()
-    return pairs(self._set)
+    return self._set
 end
 
 function Set:__tostring()
     local res = {}
-    for element in pairs(self._set) do
+    for element in self._set do
         table.insert(res, tostring(element))
     end
     return table.concat(res, ", ")
