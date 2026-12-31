@@ -461,3 +461,64 @@ Now look at how we use it:
 
 Bundling private data together with the functions that operate on it works very much like an object in object-oriented programming. We will look at objects in detail on another page, though closures like this are already a clean way to keep data and functions grouped together with true privacy.
 
+### Iterator example 3
+
+Now let's look at a practical Second Life example.
+
+Iterating over every face of every prim in an object usually takes two nested loops, plus extra logic to check whether the object is a single unlinked prim or a linkset and how many faces each prim has.
+
+With a custom iterator, we can wrap all of that inside a generator and iterate over everything with a single `for` loop:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- prims and faces iterator
+
+local function iterPrimsFaces()
+    local prim = 1
+    local lastPrim = ll.GetNumberOfPrims()
+    if lastPrim == 1 then
+        prim = 0
+        lastPrim = 0
+    end
+    local faces = ll.GetLinkNumberOfSides(prim)
+    local face = -1
+
+    return function()
+        face += 1
+        while face >= faces do
+            prim += 1
+            if prim > lastPrim then
+                return nil
+            end
+            faces = ll.GetLinkNumberOfSides(prim)
+            face = 0
+        end
+        return prim, face
+    end
+end
+
+print("\n----- all prims and faces -----\n")
+for prim, face in iterPrimsFaces() do
+    print(`Prim: {prim}, Face: {face}`)
+end</code></pre>
+
+Let's look at `iterPrimsFaces()`, lines 3-25:
+
+The first part, lines 4-11, runs once when the `for` loop calls `iterPrimsFaces()`, setting up the four upvalues for our closure: `prim`, `lastPrim`, `faces`, and `face`.
+- In lines 5-9, we handle a Second Life quirk: an unlinked single prim has `ll.GetNumberOfPrims()` equal to `1` and uses link number `0`, while a linkset numbers its prims from `1` to `lastPrim`. When `lastPrim == 1`, we set both `prim` and `lastPrim` to `0`.
+- In line 10, `ll.GetLinkNumberOfSides(prim)` gets the number of faces on the first prim.
+- In line 11, we initialize `face` to `-1`. Because faces are numbered starting at `0` and the closure increments `face` at the start of every step, the first iteration moves `face` from `-1` to `0`.
+
+Lines 13-24 are the returned closure, called on each iteration of the `for` loop:
+- In line 14, we move to the next face.
+- In lines 15-22, if `face` has reached or passed `faces` for the current prim, we advance to the next `prim` (line 16).
+- If `prim > lastPrim` (lines 17-19), there are no more prims left, so we return `nil` to finish the `for` loop.
+- Otherwise, we look up how many faces the new prim has (line 20) and reset `face` to `0` (line 21). Using `while` instead of `if` in line 15 also ensures we safely skip any link that has `0` faces (for example, a seated avatar).
+- In line 23, we return both `prim` and `face` to the `for` loop.
+
+In lines 28-30, our `for` loop stays clean and readable, and we can easily inspect or filter specific faces right inside the loop body—for instance, finding all transparent faces:
+
+<pre class="language-slua line-numbers"><code class="language-slua">for prim, face in iterPrimsFaces() do
+    local alpha = ll.GetLinkPrimitiveParams(prim, { PRIM_COLOR, face })[2]
+    if alpha < 1 then
+        print(`Prim: {prim}, Face: {face}, Alpha: {alpha}`)
+    end
+end</code></pre>
