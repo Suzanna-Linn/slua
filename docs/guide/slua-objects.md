@@ -24,9 +24,9 @@ OOP is built around four core ideas that we will see in action across this page:
 - **Inheritance** : Creating a new "child" class from an existing "parent" class so the child automatically reuses the parent's properties and methods, only adding or changing what makes it unique.
 - **Polymorphism** : Allowing different child classes to respond differently to the same method call; for instance, a `Horse` and an `Eagle` both have a `speak()` method, but each produces its own sound.
 
-We will build these ideas step by step: first by looking at how a single class works under the hood with a practical `FlatVector` object, then by exploring inheritance and polymorphism with an `Animal` hierarchy, and finally by putting everything together in a complete, reusable `Set` class.
+We will build these ideas step by step: first by looking at how a single class works under the hood with a practical `flatVector` object, then by exploring inheritance and polymorphism with an `Animal` hierarchy, and finally by putting everything together in a complete, reusable `Set` class.
 
-### Anatomy of a class: a `FlatVector`
+### Anatomy of a class: a `flatVector`
 
 One way to build objects in SLua is to pack each object's data and all of its functions into a new table every time we create one. That works for a single utility table, but if we create dozens or hundreds of objects, duplicating functions and metatables for every single instance wastes script memory.
 
@@ -206,31 +206,29 @@ function flatVector:distanceTo(other)
     return math.sqrt(dx * dx + dy * dy)
 end
 
-flatVectorMt = {
-    __index = flatVector,
+flatVectorMt.__index = flatVector
 
-    __add = function(left, right)
-        return flatVector:new(left.x + right.x, left.y + right.y)
-    end,
+flatVectorMt.___add = function(left, right)
+    return flatVector:new(left.x + right.x, left.y + right.y)
+end
 
-    __sub = function(left, right)
-        return flatVector:new(left.x - right.x, left.y - right.y)
-    end,
+flatVectorMt.___sub = function(left, right)
+    return flatVector:new(left.x - right.x, left.y - right.y)
+end
 
-    __mul = function(left, right)
-        if type(right) == "number" then
-            return flatVector:new(left.x * right, left.y * right)
-        elseif type(left) == "number" then
-            return flatVector:new(right.x * left, right.y * left)
-        else
-            return left.x * right.x + left.y * right.y
-        end
-    end,
-
-    __tostring = function(self)
-        return "<" .. self.x .. ", " .. self.y .. ">"
+flatVectorMt.___mul = function(left, right)
+    if type(right) == "number" then
+        return flatVector:new(left.x * right, left.y * right)
+    elseif type(left) == "number" then
+        return flatVector:new(right.x * left, right.y * left)
+    else
+        return left.x * right.x + left.y * right.y
     end
-}
+end
+
+flatVectorMt.___tostring = function(self)
+    return "<" .. self.x .. ", " .. self.y .. ">"
+end
 
 local myVec1 = flatVector:new(1, 2)
 local myVec2 = flatVector:new(3, 4)
@@ -248,8 +246,8 @@ print(myVec1 * 3)                  --> <3, 6>
 print(myVec1 * myVec2)             --> 11</code></pre>
 
 We declare `flatVectorMt` on line 3 so `new()` can reference it, and populate it on lines 30–54 after `new()` is defined:
-- `__add` (lines 33–35) and `__sub` (lines 37–39) handle `+` and `-`, returning a new `flatVector`. Because binary operators take two operands (`left` and `right`, often also named `a` and `b`), they don't have a `self`.
-- `__mul` (lines 41–49) supports two different operations with `*`:
+- `__add` (lines 32–34) and `__sub` (lines 36–38) handle `+` and `-`, returning a new `flatVector`. Because binary operators take two operands (`left` and `right`, often also named `a` and `b`), they don't have a `self`.
+- `__mul` (lines 40–48) supports two different operations with `*`:
   - Scaling a vector by a number (`myVec1 * 3` or `3 * myVec1`), returning a new `flatVector`.
   - Calculating the dot product of two vectors (`myVec1 * myVec2`), returning a `number`.
   - Because a table can only have one `__mul` key and SLua parameters don't have fixed types, we inspect `type(right)` and `type(left)` inside the same function to decide which operation to run.
@@ -467,7 +465,7 @@ setmetatable(Horse, { __index = Animal })
 
 function Horse:new(name, age, color)
     local instance = Animal.new(self, name, age)
-    instance.color = color
+    instance.color = color or "Unknown"
     return instance
 end
 
@@ -514,7 +512,7 @@ setmetatable(Eagle, { __index = Animal })
 
 function Eagle:new(name, age, wingspan)
     local instance = Animal.new(self, name, age)
-    instance.wingspan = wingspan
+    instance.wingspan = wingspan or 0
     return instance
 end
 
@@ -535,9 +533,9 @@ end</code></pre>
 - Each stores its own unique properties (`color` vs `wingspan`), provides its own `speak()`, and defines its own unique abilities (`gallop()` vs `fly()`).
 - If we later add shared logic to `Animal` (for example, a hunger system or an `eat()` method), both `Horse` and `Eagle` get it automatically without touching their code.
 
-##### Two useful OOP patterns
+##### Useful OOP patterns
 
-Before moving to multiple inheritance, here are two small patterns you will often see in class hierarchies:
+Before moving to multiple inheritance, here are three small patterns you will often see in class hierarchies:
 
 - **Abstract base classes** : Sometimes a parent class (like a generic `Shape` or `Animal`) is only meant to be inherited from, never instantiated directly. You can enforce this with `assert()` inside the parent's `new()`:
 
@@ -560,6 +558,15 @@ end
 
 -- h:gallop():speak()</code></pre>
 
+- **Calling parent methods ("super" calls)** : SLua has no `super` keyword. When a child class overrides a method but still wants to run the parent's version, extending it instead of replacing it, call the parent's method with a **dot** (`.`) and pass `self` explicitly, just like in the constructor:
+
+<pre class="language-slua"><code class="language-slua">function Horse:introduce()
+    Animal.introduce(self)  -- runs Animal's version using this Horse as self
+    print("I am a " .. self.color .. " horse.")
+end</code></pre>
+
+  - Writing `Animal.introduce(self)` passes the `Horse` instance as `self`. Calling `Animal:introduce()` with a colon instead would pass `Animal` itself as `self` (printing `"Unknown"` and `0` instead of the horse's name and age).
+
 ##### Multiple inheritance: `Pegasus`
 
 In many languages, a class can only inherit from a single parent. Because SLua's `__index` can be a **function**, we can combine two parent classes, making a `Pegasus` that is both a `Horse` and an `Eagle`.
@@ -576,7 +583,7 @@ setmetatable(Pegasus, {
 function Pegasus:new(name, age, color, wingspan, aura)
     local instance = Horse.new(self, name, age, color)
     for k, v in Eagle.new(self, name, age, wingspan) do
-        if not instance[k] then
+        if rawget(instance, k) == nil then
             instance[k] = v
         end
     end
@@ -656,6 +663,7 @@ A **set** is a collection of unique elements with no duplicates and no guarantee
 ##### The `Set` class
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- set class
+
 local Set = {}
 Set.__index = Set
 
@@ -663,11 +671,10 @@ setmetatable(Set, {
     __call = function(t, ...)
         return Set:new(...)
     end,
-    __iter = pairs,
 })
 
 function Set:new(...)
-    local iset = if typeof(...) == "table" then ... else {...}
+    local iset = if typeof((...)) == "table" then ... else {...}
     local set = {}
     for index, element in ipairs(iset) do
         set[element] = true
@@ -678,7 +685,7 @@ function Set:new(...)
 end
 
 function Set:update(...)
-    local iset = if typeof(...) == "table" then ... else {...}
+    local iset = if typeof((...)) == "table" then ... else {...}
     for index, element in ipairs(iset) do
         self._set[element] = true
     end
@@ -837,7 +844,7 @@ function Set.__le(A, B)  -- subset or equal
     return true
 end
 
-function Set.__len(self)
+function Set:__len()
     return self:len()
 end
 
@@ -855,13 +862,14 @@ end</code></pre>
 
 ##### How the `Set` class works
 
-**Dual metatables (lines 2–10)**
+**Dual metatables (lines 3–10)**
 - `Set` itself is the metatable assigned to every set *instance* (`Set.__index = Set` on line 3).
 - The anonymous table in `setmetatable(Set, ...)` (lines 5–10) is the metatable for the `Set` *class* table.
-- It defines `__call` so we can write `Set("a", "b")` or `Set{"a", "b"}` instead of `Set:new(...)`, and `__iter = pairs` in case someone iterates over the `Set` class table directly (when `__call` is set on a table, generalized iteration would otherwise look at `__call` if `__iter` is missing).
+- It defines `__call` so we can write `Set("a", "b")` or `Set{"a", "b"}` instead of `Set:new(...)`.
 
 **Flexible constructor (lines 12–21)**
-- Line 13 uses `typeof(...)` to accept either a single array table (`Set({"apple", "banana"})` or `Set{"apple", "banana"}`) or separate arguments (`Set("apple", "banana")`).
+- Line 13 uses `typeof((...))` to accept either a single array table (`Set({"apple", "banana"})` or `Set{"apple", "banana"}`) or separate arguments (`Set("apple", "banana")`).
+  - The extra parentheses in perform expression adjustment, forcing ... to evaluate to a single value (the first argument, or nil if none were passed) so calling Set() with no arguments doesn't error inside typeof().
 - Line 16 stores each element as a **key** with value `true` (`set[element] = true`), automatically discarding any duplicates.
 
 **Encapsulation — "safe but minimal" (lines 18–19, 34–41, 86)**
@@ -967,7 +975,11 @@ printSet("fruits after update", fruits)
 
 print("Do fruits have durian?", tostring(fruits:has("durian")))  --> true
 print("Do fruits have pizza?", tostring(fruits:has("pizza")))    --> false
-print("Length of fruits:", #fruits)                              --> 8</code></pre>
+print("Length of fruits:", #fruits)                              --> 8
+
+for fruit in fruits do
+    print("Fruit:", fruit)
+end</code></pre>
 
 Notice two details in the tests above:
 - **Element order is arbitrary** : Because sets store elements as hash keys in `_set`, the exact order printed by `tostring()` or returned by `pop()` can vary.
@@ -992,6 +1004,7 @@ SLua implements Object-Oriented Programming using tables, metatables, and a hand
 - **Single inheritance** : Set `Child.__index = Child` and `setmetatable(Child, { __index = Parent })`.
 - **Reusing the parent constructor** : Call `Parent.new(self, ...)` with `.` (not `:`) inside `Child:new()` so the new instance receives `Child`'s metatable.
 - **Overriding methods** : Defining a method with the same name on `Child` overrides `Parent`'s version.
+- **Calling parent methods ("super")** : To extend a parent method rather than replace it, call `Parent.method(self, ...)` with `.` so `self` remains the child instance.
 - **Metamethods in subclasses** : Metamethods like `__tostring` are read directly from an instance's metatable rather than through `__index`, so subclasses define their own when needed.
 - **Abstract base classes** : Add `assert(self ~= BaseClass, ...)` inside `BaseClass:new()` to prevent creating instances of a class meant only to be inherited.
 - **Multiple inheritance** : Point `__index` on the child class's metatable to a lookup function (`return ParentA[key] or ParentB[key]`) and copy non-conflicting properties from additional parents in `new()`.
