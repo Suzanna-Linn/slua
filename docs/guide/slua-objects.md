@@ -341,7 +341,7 @@ local flatVector = {}
 
 setmetatable(flatVector, {
     __call = function(t, ...)
-        return t:new(...)
+        return flatVector:new(...)
     end
 })
 
