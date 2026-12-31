@@ -727,6 +727,110 @@ end)
 coroutine.resume(parent) -- Output: Child started
 coroutine.close(parent)  -- Output: Child cleaned up</code></pre>
 
+### Multi-step conversations
+
+Another very useful case for coroutines in SL is handling multi-step conversations or menus (like quizzes, setup wizards, or `ll.Dialog()` sequences). Without coroutines, we usually have to track the current step in global variables and spread the logic across multiple events. With a coroutine, the whole conversation can live inside a single `for` loop.
+
+Because avatars can walk away or stop replying in the middle of a conversation, this example also uses `coroutine.status()`, `coroutine.close()`, and `coroutine.finally()` to handle timeouts and clean up resources automatically:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- multi-step conversation
+local QUESTIONS = {
+    "If animals could talk, which species do you think would be the most boring?",
+    "What is the most useless superpower you can think of that you would still want?",
+    "If you were a ghost, who or what would you haunt?",
+    "If you could have a lifetime supply of any one thing, what would it be?",
+    "What's a conspiracy theory you would start just for fun?",
+}
+
+local TIMEOUT = 30
+local chat = {}
+local answers = {}
+
+local function questions(userId)
+    ll.RegionSayTo(userId, 0, `Hello, {ll.GetDisplayName(userId)}! I'm going to ask you a few questions. Please answer in channel 1.`)
+    local userAnswers = {}
+    for i, question in QUESTIONS do
+        ll.RegionSayTo(userId, 0, `Question #{i}: {question}`)
+        table.insert(userAnswers, coroutine.yield())
+    end
+    answers[userId] = userAnswers
+    ll.RegionSayTo(userId, 0, `Thank you! Your answers: {table.concat(userAnswers, " | ")}`)
+end
+
+local function resetTimer()
+    if chat.timer then
+        LLTimers:off(chat.timer)
+    end
+    chat.timer = LLTimers:once(TIMEOUT, function()
+        chat.timer = nil
+        if chat.co then
+            ll.RegionSayTo(chat.userId, 0, "Session timed out.")
+            coroutine.close(chat.co)
+        end
+    end)
+end
+
+function LLEvents.touch_start(events)
+    local userId = events[1]:getKey()
+    if chat.co and coroutine.status(chat.co) ~= "dead" then
+        ll.RegionSayTo(userId, 0, "I am already in a conversation with someone. Please wait.")
+        return
+    end
+
+    local co = coroutine.create(questions)
+    local listenHandle = ll.Listen(1, "", userId, "")
+    chat = {
+        co = co,
+        listenHandle = listenHandle,
+        userId = userId,
+        timer = nil,
+    }
+
+    coroutine.finally(co, function()
+        ll.ListenRemove(listenHandle)
+        if chat.timer then
+            LLTimers:off(chat.timer)
+        end
+        chat = {}
+    end)
+
+    coroutine.resume(co, userId)
+    if coroutine.status(co) ~= "dead" then
+        resetTimer()
+    end
+end
+
+function LLEvents.listen(channel, name, id, message)
+    if chat.co and id == chat.userId then
+        coroutine.resume(chat.co, message)
+        if chat.co then
+            resetTimer()
+        end
+    end
+end</code></pre>
+
+Let's see how it works:
+
+`questions()`, lines 14-23, runs the entire conversation linearly.
+- It loops over the `QUESTIONS` table (lines 2-8), sends each question to the toucher, and pauses in line 19 with `coroutine.yield()`.
+- Each time the user answers in channel 1, `coroutine.yield()` returns the message, which is inserted into `userAnswers`.
+- When all questions are answered, it saves the answers and prints a summary in line 22.
+
+`touch_start`, lines 38-66, starts a new conversation when someone touches the object.
+- In line 40, we check `coroutine.status(chat.co) ~= "dead"` to make sure we don't interrupt an active session.
+- In lines 45-46, we create the coroutine and open a listener only for that user on channel 1.
+- In lines 54-60, we register a `coroutine.finally()` callback on `co`. This guarantees that the listener is removed, any pending timer is turned off, and `chat` is reset, whether the user finishes all the questions, an error occurs, or the session times out.
+- In line 62, we start the coroutine, passing `userId` to `questions()`. Then, if the coroutine is still running (`"suspended"`), we start the inactivity timer in line 64.
+
+`listen`, lines 68-75, receives each reply from the user.
+- In line 70, we resume `chat.co` and pass `message` into the waiting `coroutine.yield()` in line 19.
+- If the conversation is not finished yet, `chat.co` is still set, so in line 72 we reset the timeout timer for another 30 seconds.
+- When the last question is answered and `questions()` reaches `end`, `coroutine.finally()` runs automatically before `coroutine.resume()` returns, cleaning up the listener, timer, and `chat` table.
+
+`resetTimer()`, lines 25-36, prevents the script from getting stuck if the user walks away.
+- Each time it is called, it cancels the previous timer (if any) and sets a new 30-second timer.
+- If 30 seconds pass without an answer, it calls `coroutine.close(chat.co)` in line 33, which cancels the suspended coroutine and triggers `coroutine.finally()` to clean everything up.
+
 ### Wrapping coroutines
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- Wrapping v1
