@@ -301,6 +301,63 @@ print(os.date("!%Y-%m-%d", shifted))  --> 2027-02-05</code></pre>
 
 Even though January has only 31 days and `dateTab.day` becomes `36`, `os.time()` automatically rolls the extra 5 days into February 5.
 
+**Calculating days between two dates**
+
+Because every UTC day in `os.time()` is always `86400` seconds, we can also find the exact number of days between two `"YYYY-MM-DD"` dates by converting both to timestamps at midnight (`hour = 0`), subtracting them, and dividing by `86400`.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- Days between two dates and days until rezday
+local function dateToTimestamp(dateStr)
+    local yearStr, monthStr, dayStr = string.match(dateStr, "(%d+)-(%d+)-(%d+)")
+    local year, month, day = tonumber(yearStr), tonumber(monthStr), tonumber(dayStr)
+    if not year or not month or not day then
+        return nil
+    end
+    return os.time({ year = year, month = month, day = day, hour = 0 })
+end
+
+local function daysBetween(date1, date2)
+    local t1 = dateToTimestamp(date1)
+    local t2 = dateToTimestamp(date2)
+    if not t1 or not t2 then
+        return nil
+    end
+    return (t2 - t1) / 86400
+end
+
+local function daysUntilRezday(bornDate)
+    local _, monthStr, dayStr = string.match(bornDate, "(%d+)-(%d+)-(%d+)")
+    local month, day = tonumber(monthStr), tonumber(dayStr)
+    if not month or not day then
+        return nil
+    end
+    local now = os.date("!*t")
+    local todayStr = string.format("%04d-%02d-%02d", now.year, now.month, now.day)
+    local nextRezday = string.format("%04d-%02d-%02d", now.year, month, day)
+    local days = daysBetween(todayStr, nextRezday)
+    if days and days < 0 then
+        nextRezday = string.format("%04d-%02d-%02d", now.year + 1, month, day)
+        days = daysBetween(todayStr, nextRezday)
+    end
+    return days
+end
+
+print("Days between:", daysBetween("2026-02-01", "2027-01-01"))  --> Days between: 334
+
+-- Example assuming today is 2027-01-01:
+local bornDate = "2021-03-15"  -- e.g. from ll.RequestAgentData(avatarId, DATA_BORN)
+local remaining = daysUntilRezday(bornDate)
+print(`Days until rezday: {remaining}`)  --> Days until rezday: 73</code></pre>
+
+Let's walk through the three functions:
+- `dateToTimestamp()` (lines 2–9) parses a `"YYYY-MM-DD"` string with `string.match()` (line 3), converts the three parts to numbers (line 4), and returns the UTC timestamp at `00:00:00` (`hour = 0` in line 8), or `nil` if the string was invalid.
+- `daysBetween()` (lines 11–18) converts both date strings to timestamps and divides the difference by `86400` (line 17).
+  - Because both timestamps are at `00:00:00` UTC, the division always produces an exact whole number of days (positive if `date2` is later, `0` if they are the same day, or negative if `date2` is earlier).
+- `daysUntilRezday()` (lines 20–35) puts these general helpers to work with a rezday string such as the one returned by `ll.RequestAgentData(..., DATA_BORN)`:
+  - In lines 21–25, it extracts only the month and day from `bornDate` (using `_` to ignore the birth year).
+  - In lines 26–29, it builds today's date string and this year's rezday date string, then calculates the days between them.
+  - In lines 30–33, if `days` is negative, this year's rezday has already passed, so it switches to `now.year + 1` and recalculates.
+  - If today is the avatar's rezday, `days` is `0`.
+
 ### Second Life Time (SLT) and `ll.*` Date/Time Functions
 
 **Getting Second Life Time (SLT)**
