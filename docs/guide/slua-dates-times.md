@@ -248,7 +248,7 @@ print(`Time remaining: {days}d {hours}h {mins}m {secs}s`)
 **`os.clock()`**
 
 - `os.clock()` returns a high-precision number of seconds (with decimals) measuring CPU/execution time from an arbitrary starting point.
-- Do not use `os.clock()` to get the current time of day or Unix time, the number itself has no meaning on its own.
+- Do not use `os.clock()` to get the current time of day or Unix time; the number itself has no meaning on its own.
 - Instead, use `os.clock()` for benchmarking: comparing two readings (`endTime - startTime`) to see how fast a piece of code runs.
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- os.clock() for benchmarking
@@ -270,7 +270,7 @@ We record `os.clock()` before the loop in line 2, and subtract it from a second 
 Because `os.time()` works in seconds and UTC never has Daylight Saving Time shifts, every UTC day is always `86400` seconds (`24 * 60 * 60`). That makes adding or subtracting days straightforward:
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- Shifting dates by a number of days
-local function shiftCurrentDate(days: number)
+local function shiftCurrentDate(days)
     local now = os.time()
     local shiftedTimestamp = now + (days * 86400)
     local t = os.date("!*t", shiftedTimestamp)
