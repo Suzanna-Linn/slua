@@ -17,7 +17,7 @@ Why use a buffer instead of a regular string or table?
 
 One important rule to remember right from the start:
 - **Buffer offsets start at `0`, not `1`.**
-- Just like tables start at index `1`, buffers start at byte `0`. A 4-byte buffer has offsets `0`, `1`, `2`, and `3`.
+  - Just like tables start at index `1`, buffers start at byte `0`. A 4-byte buffer has offsets `0`, `1`, `2`, and `3`.
 
 ### Creating, writing, and reading strings
 
@@ -35,22 +35,23 @@ buffer.writestring(b, 6, "SLua!")
 print(buffer.tostring(b))           --> Hello SLua!</code></pre>
 
 Here is what each function does:
-- **`buffer.create(size)** : Creates a new buffer with the given `size` in bytes.
+- **`buffer.create(size)`** : Creates a new buffer with the given `size` in bytes.
   - Every byte starts initialized to `0`.
-- **buffer.len(b)`** : Returns the total size of the buffer in bytes.
+- **`buffer.len(b)`** : Returns the total size of the buffer in bytes.
   - Notice that the `#` operator does not work on buffers, we have to use `buffer.len()`.
 - **`buffer.writestring(b, offset, str)`** : Writes the characters of `str` into `b`, starting at `offset` (`0` is the very beginning).
   - You can also pass an optional fourth parameter, `count`, if you only want to write the first `count` bytes of the string.
 - **`buffer.readstring(b, offset, count)`** : Reads `count` bytes starting at `offset` and returns them as a string.
   - In line 7, reading `5` bytes starting at offset `6` skips `"Hello "` (offsets `0` to `5`) and reads `"World"`.
-- In line 9, we overwrite part of the buffer in place: writing `"SLua!"` at offset `6` replaces `"World"` without touching `"Hello "` and without creating a new buffer.
+- In line 9, we overwrite part of the buffer in place:
+  - writing `"SLua!"` at offset `6` replaces `"World"` without touching `"Hello "` and without creating a new buffer.
 - **`buffer.tostring(b)`** : Converts the entire buffer into a string.
   - Be careful with `buffer.tostring()` if your buffer has unused space at the end: it includes all bytes up to `buffer.len(b)`, including any `0` bytes.
   - When you only want the part you actually wrote, use `buffer.readstring(b, 0, usedLength)` instead.
 
 We can also create a buffer directly from an existing string with `buffer.fromstring(str)`:
 - <code class="language-slua">local b = buffer.fromstring("Hello World")</code>
-- This creates an 11-byte buffer already filled with `"Hello World"`.
+  - This creates an 11-byte buffer already filled with `"Hello World"`.
 
 ### Packing numbers
 
@@ -62,7 +63,7 @@ The `buffer` library has pairs of `write*` and `read*` functions for numbers, an
 - **`f`** = **floating-point** (numbers with decimals)
 - Followed by the size in **bits**: `8`, `16`, `32`, or `64` (divide by `8` to get the number of bytes).
 
-| Prefix + Bits | Bytes | Range / Precision | Functions |
+| -- Prefix + Bits -- | -- Bytes -- | -- Range / Precision -- | -- Functions -- |
 | :--- | :--- | :--- | :--- |
 | `i8` / `u8` | 1 byte | `-128` to `127` / `0` to `255` | `writei8`, `readi8`, `writeu8`, `readu8` |
 | `i16` / `u16` | 2 bytes | `-32768` to `32767` / `0` to `65535` | `writei16`, `readi16`, `writeu16`, `readu16` |
@@ -366,7 +367,7 @@ Let's break down how `StringBuilder` works:
 
 **Creating instances** (lines 2–20)
 - `StringBuilder:new(initialCapacity)` (lines 11–20) creates a table holding the buffer (`_buf`), its allocated size (`_capacity`, defaulting to `256` bytes), and how many bytes have actually been written (`_length`, starting at `0`).
-- Attaching `__call` on `StringBuilder` (lines 5–9) lets us write <code class="language-slua">StringBuilder(1000)</code> (line 66) as a shorthand for `StringBuilder:new(1000)`.
+- Attaching `__call` on `StringBuilder` (lines 5–9) lets us write `StringBuilder(1000)` (line 66) as a shorthand for `StringBuilder:new(1000)`.
 
 **Growing when full** (`_grow`, lines 22–31)
 - Instead of growing by just a few bytes every time, lines 24–26 double `_capacity` until it is at least `minSize`. Doubling keeps reallocations rare even if we append thousands of times.
