@@ -216,21 +216,21 @@ Notice two important details in this example:
 - If we want to pass those values to `os.time()` or use them in calculations, we first check that they are not `nil` (line 12) and convert them with `tonumber()` (lines 14–16).
 - Using `(%d+)` instead of `(%d%d)` also works if the input string omits leading zeros (such as `"2027-1-5"`).
 
-### Measuring Time: `os.difftime()` and `os.clock()`
+### Measuring Time: Timestamp Differences and `os.clock()`
 
-**`os.difftime()`**
+**Subtracting timestamps (and `os.difftime()`)**
 
-- `os.difftime(t2, t1)` returns the difference in seconds between two timestamps (`t2 - t1`).
-- It is the standard way to measure how much real-world time has passed between two `os.time()` values or how much time remains until a future event.
+Because `os.time()` in SLua always returns a plain number in seconds, we can find how much time has passed between two timestamps, or how long until a future event, simply by subtracting them:
 
-The format is:  
-<code class="language-slua">local seconds = os.difftime(endTime, startTime)</code>
+<code class="language-slua">local seconds = endTime - startTime</code>
 
-<pre class="language-slua line-numbers"><code class="language-slua">-- os.difftime()
+You may also see `os.difftime(t2, t1)` in standard Lua examples. In Luau, `os.difftime()` simply returns `t2 - t1`; the official Luau documentation notes that it is provided for compatibility only and recommends using `t2 - t1` directly instead.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- Measuring time between two timestamps
 local now = os.time({ year = 2027, month = 1, day = 1, hour = 9, min = 30, sec = 0 })
 local eventTime = os.time({ year = 2027, month = 2, day = 1, hour = 0 })
 
-local diff = os.difftime(eventTime, now)
+local diff = eventTime - now
 
 local days = math.floor(diff / 86400)
 local hours = math.floor((diff % 86400) / 3600)
@@ -240,9 +240,9 @@ local secs = diff % 60
 print(`Time remaining: {days}d {hours}h {mins}m {secs}s`)
 --> Time remaining: 30d 14h 30m 0s</code></pre>
 
-In line 5, `os.difftime()` gives us the total difference in seconds (`2644200`).
+- In line 5, subtracting `now` from `eventTime` gives us the total difference in seconds (`2644200`).
 - In lines 7–10, we break that total down into days, hours, minutes, and seconds using `86400` (seconds in a day), `3600` (seconds in an hour), and `60` (seconds in a minute).
-- Note that if `t2` is earlier than `t1`, `os.difftime()` returns a negative number.
+- Note that if `eventTime` is earlier than `now`, `diff` will be negative.
 
 **`os.clock()`**
 
@@ -349,7 +349,8 @@ Even with SLua's `os` library available, several `ll.*` functions remain relevan
 **Still essential in SLua:**
 - `ll.GetWallclock()` and `ll.GetGMTclock()`: Needed to find the current offset between UTC and SLT (including Daylight Saving Time).
 - `ll.GetTimestamp()`: Returns the current UTC date and time as an ISO-8601 string with fractional seconds (`"YYYY-MM-DDThh:mm:ss.ffffffZ"`). Since `os.time()` and `os.date()` only work down to whole seconds, `ll.GetTimestamp()` is our best option if we need fractions of a second (its format displays microseconds, though real accuracy is closer to milliseconds).
-- `ll.GetTime()`, `ll.ResetTime()`, and `ll.GetAndResetTime()`: Measure elapsed simulator script time since the script started or was last reset. Unlike `os.time()` or `os.difftime()`, these run on region time and slow down if the simulator experiences time dilation.
+- `ll.GetTime()`: Measures elapsed simulator script time since the script started or was reset.
+  - Note that LSL's `llResetTime()` and `llGetAndResetTime()` were removed in SLua because resetting the script's internal clock is incompatible with `LLTimers`; to measure an interval instead, store `local start = ll.GetTime()` and subtract it later.
 - **Not real-world time**: `ll.GetTimeOfDay()` and `ll.GetRegionTimeOfDay()` return seconds into the **in-world Second Life sun/day cycle** (where a full SL day is normally 4 real-world hours), not real-world SLT or UTC clock time.
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- ll.GetTimestamp() for sub-second precision
@@ -372,7 +373,7 @@ In line 5, we use `string.match()` (noting `%.` to match a literal dot `.`) to s
 - Converts a Unix timestamp (defaults to `os.time()`) into a table (`"!*t"`) or a formatted string (using `strftime` `%` specifiers, defaulting to `"%c"`). Always prefix `format` with `"!"` to guarantee UTC behavior. In `"!*t"` tables, `wday` uses `1` = Sunday; in format strings, `%w` uses `0` = Sunday.
 
 **`os.difftime(t2, t1)`**
-- Returns the difference in seconds between two `os.time()` timestamps (`t2 - t1`).
+- Returns the difference in seconds between two `os.time()` timestamps (`t2 - t1`). We can use `t2 - t1` directly instead.
 
 **`os.clock()`**
 - Returns high-precision elapsed CPU/execution time in seconds from an arbitrary baseline. Useful for benchmarking code, not for telling the time of day.
@@ -396,8 +397,8 @@ In line 5, we use `string.match()` (noting `%.` to match a literal dot `.`) to s
 **`ll.GetDate()` / `ll.GetUnixTime()`**
 - LSL equivalents of `os.date("!%Y-%m-%d")` and `os.time()` for UTC.
 
-**`ll.GetTime()` / `ll.ResetTime()` / `ll.GetAndResetTime()`**
-- Track elapsed simulator script seconds (subject to region time dilation).
+**`ll.GetTime()`**
+- Returns elapsed simulator script seconds since the script started. LSL's `llResetTime()` and `llGetAndResetTime()` were removed in SLua due to `LLTimers`.
 
 **`ll.GetTimeOfDay()` / `ll.GetRegionTimeOfDay()`**
 - Track the in-world Second Life sun/day cycle, not real-world clock time.
