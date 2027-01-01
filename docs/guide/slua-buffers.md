@@ -17,7 +17,7 @@ Why use a buffer instead of a regular string or table?
 
 One important rule to remember right from the start:
 - **Buffer offsets start at `0`, not `1`.**
-  - Just like tables start at index `1`, buffers start at byte `0`. A 4-byte buffer has offsets `0`, `1`, `2`, and `3`.
+  - Unlike tables (which start at index 1), buffers start at byte 0.
 
 ### Creating, writing, and reading strings
 
@@ -39,7 +39,7 @@ Here is what each function does:
   - Every byte starts initialized to `0`.
 - **`buffer.len(b)`** : Returns the total size of the buffer in bytes.
   - Notice that the `#` operator does not work on buffers, we have to use `buffer.len()`.
-- **`buffer.writestring(b, offset, str)`** : Writes the characters of `str` into `b`, starting at `offset` (`0` is the very beginning).
+- **`buffer.writestring(b, offset, str, count?)`** : Writes the characters of `str` into `b`, starting at `offset` (`0` is the very beginning).
   - You can also pass an optional fourth parameter, `count`, if you only want to write the first `count` bytes of the string.
 - **`buffer.readstring(b, offset, count)`** : Reads `count` bytes starting at `offset` and returns them as a string.
   - In line 7, reading `5` bytes starting at offset `6` skips `"Hello "` (offsets `0` to `5`) and reads `"World"`.
@@ -97,7 +97,7 @@ Keep two details in mind when working with numbers in buffers:
 - **Bounds checking:** Trying to read or write past the end of a buffer (for example, calling `buffer.readi32(record, 8)` on a 10-byte buffer) throws a runtime error.
 - **Byte order:** Buffers store multi-byte numbers in **little-endian** order (least significant byte first). As long as you read and write with SLua's `buffer` functions, you don't need to worry about it, it only matters if you exchange raw binary bytes with external servers or file formats.
 
-### Copying, filling, and SLua helpers
+### Copying and filling
 
 Besides reading and writing individual values, the `buffer` library gives us two bulk operations that work directly on memory without creating intermediate strings:
 - **`buffer.fill(b, offset, value, count?)`** : Sets `count` bytes starting at `offset` to the byte `value` (`0` to `255`).
@@ -126,9 +126,8 @@ The `buffer` library also includes functions to read and write `vector` values d
 - **`buffer.writevectorf32x3(b, offset, vec)`** / **`buffer.readvectorf32x3(b, offset)`** : Writes or reads all 3 components (`x`, `y`, `z`) of a `vector` as 32-bit floats (**12 bytes** total).
 - **`buffer.writevectorf32x2(b, offset, vec)`** / **`buffer.readvectorf32x2(b, offset)`** : Writes or reads only `x` and `y` (**8 bytes** total; when reading back, `z` is `0`).
 
-And on the Second Life side, functions like `ll.LinksetDataWrite()`, `ll.LinkMessage()`, and HTTP requests expect strings rather than raw buffers. We can bridge them using **`llbase64`**:
-- **`llbase64.encode(b)`** and **`llbase64.decode(str, true)`** : LL functions like `ll.LinksetDataWrite()`, `ll.LinkMessage()`, and HTTP requests expect strings, not raw buffers.
-  - `llbase64.encode()` turns a buffer into a safe Base64 string, and passing `true` as the second parameter to `llbase64.decode()` turns that string back into a `buffer` (without `true`, it returns a string).
+And on the Second Life side, LL functions like `ll.LinksetDataWrite()`, `ll.MessageLinked()`, and HTTP requests expect strings rather than raw buffers. We can bridge them using **`llbase64`**:
+- **`llbase64.encode(b)`** and **`llbase64.decode(str, true)`** : `llbase64.encode()` turns a buffer into a safe Base64 string, and passing `true` as the second parameter to `llbase64.decode()` turns that string back into a `buffer` (without `true`, it returns a string).
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- vectors and base64 in SLua
 local packet = buffer.create(12)
@@ -204,7 +203,7 @@ local function createInt16Array(elements)
     }
 
     if isWrong(elements, 1, 60000) then
-        error("elements must be a positive integer", 2)
+        error("elements must be an integer between 1 and 60000", 2)
     end
 
     buf = buffer.create(elements * BYTES_PER_I16)
@@ -267,17 +266,17 @@ Let's look at how the buffer and metatable work together:
 - SLua arrays start at `1`, while buffers start at `0`, and each `i16` takes `2` bytes.
 - The formula `(index - 1) * BYTES_PER_I16` maps index `1` to byte `0`, index `2` to byte `2`, index `3` to byte `4`, and so on.
 
-- **Validation via `isWrong()`** (lines 9–11)
-  - Checks that a value is a whole number within `[min, max]`.
-  - Line 54 uses it to ensure `elements` is a valid integer (with a safety cap of `60000`, about 120 KB).
-  - `__index` (lines 22–27) and `__newindex` (lines 29–37) use it to catch out-of-range indexes, non-integers like `1.5`, or values outside `-32768` to `32767`.
-  - Passing `2` as the second argument to `error(..., 2)` reports the error at the caller's line (lines 88, 93, 98, 103) rather than inside the metatable function.
+**Validation via `isWrong()`** (lines 9–11)
+- Checks that a value is a whole number within `[min, max]`.
+- Line 54 uses it to ensure `elements` is a valid integer (with a safety cap of `60000`, about 120 KB).
+- `__index` (lines 22–27) and `__newindex` (lines 29–37) use it to catch out-of-range indexes, non-integers like `1.5`, or values outside `-32768` to `32767`.
+- Passing `2` as the second argument to `error(..., 2)` reports the error at the caller's line (lines 88, 93, 98, 103) rather than inside the metatable function.
 
-- **Length, iteration, formatting, and locking**
-  - `__len` (lines 39–41) makes `#arr` return `elements`.
-  - `__iter` (lines 43–45) returns our `iterNext` function (lines 13–19), `self`, and starting index `0`, so `for i, v in arr do` steps from `1` to `elements`.
-  - `__tostring` (lines 47–49) gives a readable label (`Int16Array(5)`).
-  - `__metatable = "locked"` (line 51) protects the metatable from tampering.
+**Length, iteration, formatting, and locking**
+- `__len` (lines 39–41) makes `#arr` return `elements`.
+- `__iter` (lines 43–45) returns our `iterNext` function (lines 13–19), `self`, and starting index `0`, so `for i, v in arr do` steps from `1` to `elements`.
+- `__tostring` (lines 47–49) gives a readable label (`Int16Array(5)`).
+- `__metatable = "locked"` (line 51) protects the metatable from tampering.
 
 Notice in line 67 that unwritten slots return `0` (not `nil`), because `buffer.create()` initializes every byte to `0`.
 
