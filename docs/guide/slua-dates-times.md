@@ -39,7 +39,7 @@ local now = os.time()
 print("Current timestamp:", now)
 
 local meeting = os.time({ year = 2026, month = 2, day = 1, hour = 10, min = 30, sec = 0 })
-print("Meeting:", meeting)      --> Meeting: 1769941800
+print("Meeting:", meeting)          --> Meeting: 1769941800
 
 local startOfDay = os.time({ year = 2026, month = 2, day = 15, hour = 0 })
 print("Start of day:", startOfDay)  --> Start of day: 1771113600
@@ -108,6 +108,7 @@ print(os.date("!%I:%M %p", ts))           --> 10:30 AM</code></pre>
 Notice that we still put `!` at the very start of the format string (before the first `%`), and `os.date()` automatically pads values like `%m`, `%d`, `%H`, `%M`, and `%S` with leading zeros.
 
 Here are all the format specifiers supported by `os.date()` in SLua (based on the C `strftime` standard). The example column shows the output for `2026-02-01 10:30:00 UTC`:
+
 
 | Specifier | Meaning | Example |
 | :--- | :--- | :--- |
@@ -198,7 +199,7 @@ local yearStr, monthStr, dayStr = string.match(dateStr, "(%d+)-(%d+)-(%d+)")
 local hourStr, minStr, secStr = string.match(timeStr, "(%d+):(%d+):(%d+)")
 
 print(yearStr, monthStr, dayStr)  --> 2027    01    05
-print(hourStr, minStr, secStr)  --> 09      04    30
+print(hourStr, minStr, secStr)    --> 09      04    30
 
 -- Convert to numbers if we want to use os.time() or do math
 if yearStr and monthStr and dayStr then
@@ -282,7 +283,7 @@ end
 
 -- Example output assuming current date is 2027-01-01:
 local nextWeek = shiftCurrentDate(7)
-print("Next week:", nextWeek.year, nextWeek.month, nextWeek.day)   --> Next week: 2027    1    8
+print("Next week:", nextWeek.year, nextWeek.month, nextWeek.day)       --> Next week: 2027    1    8
 local lastMonth = shiftCurrentDate(-30)
 print("30 days ago:", lastMonth.year, lastMonth.month, lastMonth.day)  --> 30 days ago: 2026    12    2</code></pre>
 
@@ -348,7 +349,8 @@ Even with SLua's `os` library available, several `ll.*` functions remain relevan
 
 **Still essential in SLua:**
 - `ll.GetWallclock()` and `ll.GetGMTclock()`: Needed to find the current offset between UTC and SLT (including Daylight Saving Time).
-- `ll.GetTimestamp()`: Returns the current UTC date and time as an ISO-8601 string with fractional seconds (`"YYYY-MM-DDThh:mm:ss.ffffffZ"`). Since `os.time()` and `os.date()` only work down to whole seconds, `ll.GetTimestamp()` is our best option if we need fractions of a second (its format displays microseconds, though real accuracy is closer to milliseconds).
+- `ll.GetTimestamp()`: Returns the current UTC date and time as an ISO-8601 string with fractional seconds (`"YYYY-MM-DDThh:mm:ss.ffffffZ"`).
+  - Since `os.time()` and `os.date()` only work down to whole seconds, `ll.GetTimestamp()` is our best option if we need fractions of a second (its format displays microseconds, though real accuracy is closer to milliseconds).
 - `ll.GetTime()`: Measures elapsed simulator script time since the script started or was reset.
   - Note that LSL's `llResetTime()` and `llGetAndResetTime()` were removed in SLua because resetting the script's internal clock is incompatible with `LLTimers`; to measure an interval instead, store `local start = ll.GetTime()` and subtract it later.
 - **Not real-world time**: `ll.GetTimeOfDay()` and `ll.GetRegionTimeOfDay()` return seconds into the **in-world Second Life sun/day cycle** (where a full SL day is normally 4 real-world hours), not real-world SLT or UTC clock time.
