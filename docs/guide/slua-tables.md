@@ -9,12 +9,13 @@ In SLua, a table is the fundamental and most versatile tool for organizing data.
 - Think of a table as an organized box where every item we put inside (the **value**) has a unique label (the **key**) so we can look it up later.
 - This combination of a key and its associated value is called a **key-value pair**, similar in structure to JSON objects or Second Life's Linkset Data.
 - While other programming languages have separate data types for lists, arrays, dictionaries, and objects, SLua uses tables for all of them.
-- Even SLua's built-in libraries—such as `table`, `string`, `math`, and `ll`—are tables containing functions and constants.
+- Even SLua's built-in libraries, such as `table`, `string`, `math`, and `ll`, are tables containing functions and constants.
+  - These built-in tables are read-only, so attempting to modify or add keys to them causes a runtime error.
 
 Tables are flexible containers with very few rules about what they can hold:
 - **Values** can be of any data type: numbers, strings, booleans, vectors, rotations, functions, and even other tables.
-- **Keys** can also be almost any type—most commonly numbers or strings, as well as UUIDs—**except `nil`**.
-- Assigning `nil` as a value removes that entry from the table, while trying to use `nil` as a key causes a runtime error. *(Note that an empty string `""` is a valid value and key, not `nil`.)*
+- **Keys** can also be almost any type, most commonly numbers or strings, as well as UUIDs, **except `nil` and `NaN`** (not-a-number, such as `0/0`).
+- Assigning `nil` as a value removes that entry from the table, while trying to use `nil` or `NaN` as a key causes a runtime error. *(Note that an empty string `""` is a valid value and key, not `nil`.)*
 
 A few important behaviors to keep in mind when working with tables:
 - **Dynamic size:** Tables don't have a fixed size; they grow and shrink automatically as we add or remove items, up to the available script memory.
@@ -25,7 +26,7 @@ A few important behaviors to keep in mind when working with tables:
 All tables work the same way under the hood, but in practice we mostly use them with two main "personalities":
 - **As an array:** An ordered sequence of items where the keys are consecutive integer numbers starting at `1` (`1`, `2`, `3`, ...), ideal for a list of similar things like names or scores.
 - **As a dictionary:** A collection of labeled information where keys are descriptive (like `"name"`, `"age"`, and `"city"` for a person, or a user's UUID).
-  - Unlike arrays, dictionaries have no guaranteed order—entries are stored internally for fast lookup, so looping through them produces an unpredictable order.
+  - Unlike arrays, dictionaries have no guaranteed order, entries are stored internally for fast lookup, so looping through them produces an unpredictable order.
 - We can also **nest** tables inside one another, such as an array of dictionaries or a dictionary of dictionaries, to represent complex, structured data.
 
 ### Array tables
@@ -53,7 +54,7 @@ Let's look at the basics shown above:
 - **Length (`#`):** Putting `#` before an array table returns how many elements it contains.
 - **Converting to text (`table.concat`):** `table.concat(t, separator)` joins all elements of an array into a single string, placing the separator between each item.
   - `table.concat()` only works on **strings and numbers**. If the array contains booleans, tables, vectors, or other types, it throws a runtime error.
-- **Proper arrays vs. sparse arrays:** All functions in the `table` library (and the `#` operator) are designed for **proper arrays**—tables with consecutive integer keys from `1` up to `#t` and no `nil` gaps ("holes"). If an array has missing indices in the middle, `#` and `table.*` functions will no longer behave reliably.
+- **Proper arrays vs. sparse arrays:** All functions in the `table` library (and the `#` operator) are designed for **proper arrays**: tables with consecutive integer keys from `1` up to `#t` and no `nil` gaps ("holes"). If an array has missing indices in the middle, `#` and `table.*` functions will no longer behave reliably.
 
 #### Adding and removing elements
 
@@ -80,7 +81,8 @@ Notice how adding and removing works in SLua:
 - **Inserting at a position:** Passing three arguments, `table.insert(t, index, value)`, inserts `value` *before* `index` and shifts all elements from `index` onward one spot to the right.
   - Keep `index` between `1` and `#t + 1`. Using a larger index leaves `nil` gaps in between, turning the table into a sparse array.
 - **Removing elements:** `table.remove(t)` removes the last item, while `table.remove(t, index)` removes the item at `index` and shifts everything after it one spot to the left to close the gap.
-- **In-place modification:** Both `table.insert()` and `table.remove()` modify the table directly in place—we do **not** reassign the result back to `tabFruits`. (`table.insert()` returns nothing, while `table.remove()` returns the element that was removed.)
+- **In-place modification:** Both `table.insert()` and `table.remove()` modify the table directly in place
+  - We do **not** reassign the result back to `tabFruits`. (`table.insert()` returns nothing, while `table.remove()` returns the element that was removed.)
 
 #### Finding and sorting
 
@@ -99,9 +101,11 @@ end
 table.sort(tabFruits)
 print(table.concat(tabFruits, ", "))  --> Apple, Kiwi, Lemon, Melon, Orange, Pear</code></pre>
 
-- **`table.find(t, value)`** searches from index `1` onward for an **exact match** (wildcards are not supported) and returns its index, or `nil` if the value isn't found.
+- **`table.find(t, value, init?)`** searches from index `1` (or from `init`, if provided; handy for finding repeated occurrences) for an **exact match** (wildcards are not supported) and returns its index, or `nil` if the value isn't found.
   - Because `table.insert(t, index, ...)` inserts *before* `index`, inserting at `indexOrange + 1` places the new element right *after* `"Orange"`.
-- **`table.sort(t)`** sorts the array in place—alphabetically for strings and numerically for numbers. *(For custom sorting rules, `table.sort()` also accepts a comparison function as a second argument.)*
+- **`table.sort(t)`** sorts the array in place, alphabetically for strings and numerically for numbers.
+  - All elements must be comparable with `<`; mixing incompatible types (such as numbers and strings) in the same array throws a runtime error. 
+  - For custom sorting rules, `table.sort()` also accepts a comparison function as a second argument.
 
 #### Adding multiple elements and combining arrays
 
@@ -165,11 +169,43 @@ end
 
 **`ipairs(t)`** iterates through an array in order (`1`, `2`, `3`, ...), giving both the index (`i`) and the value (`fruit`) on each step, and stopping if it hits a `nil` gap.
 - We can also iterate directly without `ipairs()` using a generalized `for` loop: <code class="language-slua">for i, fruit in tabFruits do</code>.
+  - Note that generalized `for` actually behaves like `pairs()` rather than `ipairs()`; if a table has `nil` gaps or extra dictionary keys, it will visit those too in an unspecified order.
 - Using `_` as the first variable name is a common convention to show that we don't need the index and only care about the value.
 
 **`table.unpack(t)`** converts an array's elements into separate values, handy for passing them as arguments or assigning several variables at once or when printing:
   - <code class="language-slua">print(table.unpack(tabFruits))</code>
   - <code class="language-slua">local first, second, third = table.unpack(tabFruits)</code>
+
+**`table.pack(...)`** does the reverse: it packs multiple values into a new array table and stores the total count in a `.n` field, preserving any `nil` values in between:
+
+<pre class="language-slua line-numbers"><code class="language-slua">local packed = table.pack("Apple", nil, "Banana")
+print(packed.n, packed[1], packed[3])     --> 3    Apple    Banana
+print(table.unpack(packed, 1, packed.n))  --> Apple    nil    Banana</code></pre>
+
+- Because `table.unpack(t)` normally stops at `#t` (which is unreliable when there are `nil` holes), passing `1, packed.n` tells `table.unpack()` the exact range to unpack.
+
+We can also use a **numeric `for` loop** (`for i = start, stop, step do`) when we want direct index control, such as looping over a slice of an array, or looping **backwards** when removing items:
+
+<pre class="language-slua line-numbers"><code class="language-slua">local tabFruits = { "Apple", "Pear", "Orange", "Kiwi", "Banana", "Pineapple" }
+
+-- loop over a specific range using a numeric for (indices 2 to 4)
+for i = 2, 4 do
+    print(`Index {i}: {tabFruits[i]}`)
+end
+--> Index 2: Pear
+--> Index 3: Orange
+--> Index 4: Kiwi
+
+-- loop backwards when removing short fruit names (< 6 characters)
+for i = #tabFruits, 1, -1 do
+    if #tabFruits[i] < 6 then
+        table.remove(tabFruits, i)
+    end
+end
+
+print(table.concat(tabFruits, ", "))  --> Orange, Banana, Pineapple</code></pre>
+
+- **Why loop backwards when removing?** If we looped forwards (`1` to `#tabFruits`) or used `ipairs()`, removing `"Apple"` at index `1` would shift `"Pear"` down into index `1`, and the next loop step (`i = 2`) would jump straight to `"Orange"`—skipping `"Pear"` completely. Looping from `#tabFruits` down to `1` only shifts elements we have already checked.
  
 #### Sparse arrays (why holes break array functions)
 
@@ -204,7 +240,7 @@ table.remove(x, 17)
 print(x[17])  --> bye (still there!)</code></pre>
 
 Why does it behave so erratically?
-- **How `#` works on sparse arrays:** SLua computes `#t` using a binary search for *any* boundary `n` where `t[n]` exists and `t[n + 1]` is `nil`. In a sparse array there are multiple boundaries—`13` is just as valid a boundary as `16` because `x[13]` exists and `x[14]` is `nil`. The only guarantee `#t` gives is that `t[#t]` is not `nil` and `t[#t + 1]` is `nil`.
+- **How `#` works on sparse arrays:** SLua computes `#t` using a binary search for *any* boundary `n` where `t[n]` exists and `t[n + 1]` is `nil`. In a sparse array there are multiple boundaries. `13` is just as valid a boundary as `16` because `x[13]` exists and `x[14]` is `nil`. The only guarantee `#t` gives is that `t[#t]` is not `nil` and `t[#t + 1]` is `nil`.
 - **`ipairs()` and `table.find()` stop at the first hole:** Both walk sequentially from `1` and stop the moment they hit `nil` at index `3`, making `"hello"` at index `4` invisible to `table.find()`. *(Unlike `ipairs()`, a `pairs(x)` or generalized `for` loop will still visit every key, though without guaranteed order after the gaps.)*
 - **`table.insert()` and `table.remove()` rely on `#t`:** `table.insert(x, "bye")` puts `"bye"` at `#x + 1` (`17`), which causes SLua to recalculate `#x` as `13`. Then `table.remove(x, 17)` ignores the call completely because `table.remove()` only operates on indices from `1` to `#x`.
 - **Finding the highest numeric key (`table.maxn`):** If you ever need the largest positive numeric key in a sparse array (or dictionary), use `table.maxn(t)` (`0` if there are none). In the example above, `table.maxn(x)` returns `17` even when `#x` returns `13`.
@@ -247,10 +283,12 @@ Let's look at how dictionary syntax works:
 
 **Square bracket notation (`[]`):** Works everywhere. Use `[]` whenever a key:
 - has spaces or special characters (`tabFruitQuantities["Passion Fruit"]`),
-- is stored in a variable (`tabFruitQuantities[myFruit]`, or
+- is stored in a variable (`tabFruitQuantities[myFruit]`), or
 - is a non-string type like a number or a UUID (`players[playerUUID]`).
 
 **Missing keys return `nil`:** Trying to read a key that isn't in the table returns `nil` (for example, `tabFruitQuantities[1]` is `nil` because `1` is not a key in this table).
+
+**Key types are strict:** Lookup requires both the same value and the same data type. For example, `t[1]` and `t["1"]` are separate keys , and a `uuid` key (`t[ll.GetOwner()]`) is **not** the same as a `string` key (`t[tostring(ll.GetOwner())]`). It's better to stick to one consistent key type per dictionary.
 
 **Adding, updating, and deleting:**
 - Assigning to a new key adds it; assigning to an existing key overwrites it.
@@ -283,11 +321,12 @@ end
 print(`Total fruits: {totalKeys}`)  --> Total fruits: 4</code></pre>
 
 - **Keys with spaces inside `{ }`:** When creating a dictionary literal with a key that has spaces, special characters, or comes from a variable/expression, wrap the key in square brackets: `["Passion Fruit"] = 3`.
-- **`pairs(t)`:** Loops through all key-value pairs in a dictionary. (A generalized `for` loop, <code class="language-slua">for name, quantity in tabFruitQuantities do</code>. also works directly.)
+- **`pairs(t)`:** Loops through all key-value pairs in a dictionary. (A generalized `for` loop, <code class="language-slua">for name, quantity in tabFruitQuantities do</code>, also works directly.)
 - **No guaranteed order:** Dictionaries store keys using an internal hashing layout for fast lookup, not in alphabetical or insertion order. Effectively, the order you get when looping is unpredictable. *(If you need sorted output, collect the keys into an array, sort them with `table.sort()`, and loop over that array.)*
 - **Don't add new keys while looping:** Adding new keys to a dictionary inside a loop causes unpredictable behavior, because there's no way to know whether the new key falls before or after the loop's current position. Collect new entries in a separate table and add them after the loop finishes.
 - **Counting keys:** Because `#` only measures sequential array indices starting at `1`, we count dictionary entries using a loop with a counter. If you check the count very often without adding/removing keys as frequently, keeping a separate counter variable and updating it (`+= 1` / `-= 1`) when entries change is faster than looping every time.
 - **Checking if a dictionary is empty:** Because `#t == 0` only works for arrays, use `next(myTab) == nil` to check whether a dictionary is empty (`next()` also works on arrays).
+  - Avoid shortening this to `not next(myTab)` if `false` could ever be used as a key, since `not false` evaluates to `true`.
 
 ### Nested tables
 
@@ -342,7 +381,7 @@ end
 --> There is no data for Banana.</code></pre>
 
 - **Trailing commas:** The comma after the last entry in a table (like after `Banana = { ... },` or `pricePerKg = 2.50,`) is optional, and keeping it is good practice so adding another entry later won't trigger a syntax error.
-- **Chaining and references:** You can chain keys from the outside in (`tabFruitData.Orange.pricePerKg`, or store an inner table in a variable (`local appleInfo = tabFruitData.Apple`).
+- **Chaining and references:** You can chain keys from the outside in (`tabFruitData.Orange.pricePerKg`), or store an inner table in a variable (`local appleInfo = tabFruitData.Apple`).
   - Remember that `appleInfo` holds a **reference** to that inner table; modifying `appleInfo.pricePerKg` also modifies `tabFruitData.Apple.pricePerKg`.
 - **Safe checking:** Always make sure a parent key exists before indexing deeper into it (for example, checking <code class="language-slua">if tabFruitData.Banana ~= nil then</code> or <code class="language-slua">if tabFruitData.Banana then</code>). Trying to read `tabFruitData.Banana.color` when `tabFruitData.Banana` is `nil` causes a runtime error.
 
@@ -363,7 +402,7 @@ local inventory = {
 print(inventory[1].name, inventory[1].quantity)  --> Apple    5</code></pre>
 
 - **Arrays of arrays:** SLua doesn't support comma-separated multidimensional indexing like `grid[row, col]`. Instead, chain brackets (`grid[row][col]`): `grid[2]` retrieves the second inner array, and `[1]` reads its first element.
-- **Arrays of dictionaries:** You can mix bracket and dot notation along the chain, `inventory[1].name` gets the dictionary at index `1` and then reads its `name` key.
+- **Arrays of dictionaries:** You can mix bracket and dot notation along the chain; `inventory[1].name` gets the dictionary at index `1` and then reads its `name` key.
 
 ### References, copying, and comparing
 
@@ -522,7 +561,7 @@ print(deepCompare(t1, t2))     --> true  (nested contents match)</code></pre>
 By default, `table.sort()` sorts an array in ascending order (alphabetically for strings, numerically for numbers).
 - To sort in descending order, or to sort dictionaries or tables of nested values, we pass a **comparison function** as a second argument.
 
-Dictionaries have no defined order, so we cannot sort a dictionary directly
+Dictionaries have no defined order, so we cannot sort a dictionary directly.
 - Only arrays can be sorted with `table.sort()`.
 - To display or process a dictionary in a specific order, we copy its keys into an array, sort that array, and look up the values from the dictionary.
 
@@ -580,7 +619,7 @@ end
   - Because `sortedAnimals` contains animal names, we use `farmAnimals[a]` and `farmAnimals[b]` to compare their products, falling back to `a < b` when two animals produce the same thing.
   - When a comparison function is only needed once, it's common to write it inline as an anonymous function (`function(a, b) ... end`).
 
-You can also pass a **named** function—useful when sorting an array of dictionaries, or when sorting in descending order (`>`):
+You can also pass a **named** function, useful when sorting an array of dictionaries, or when sorting in descending order (`>`):
 
 <pre class="language-slua line-numbers"><code class="language-slua">local players = {
     { name = "Alice", points = 150 },
@@ -609,16 +648,19 @@ end
 **How the comparison function works:** `table.sort()` calls our function with two elements `(a, b)` from the array. It should return `true` if `a` belongs **before** `b`, and `false` otherwise.
 - Always use strict comparisons (`<` or `>`), **never** `<=` or `>=`. Returning `true` when two elements are equal causes `table.sort()` to fail with an `"invalid order function for sorting"` runtime error.
 
-**Passing the function without `()`:** In SLua, functions are values just like numbers or tables, so we write `table.sort(sorted, sortScores)` without parentheses. Writing `sortScores()` would *call* the function immediately and pass its result instead.
+**Passing the function without `()`:** In SLua, functions are values just like numbers or tables, so we write `table.sort(players, byScore)` without parentheses. Writing `byScore()` would *call* the function immediately and pass its result instead.
 - We can also write the comparator inline as an anonymous function:
-  - <code class="language-slua">table.sort(sorted, function(a, b) return a.points > b.points end)</code>
+  - <code class="language-slua">table.sort(players, function(a, b) return a.points > b.points end)</code>
 
-### Memory helpers (`table.create` and `table.shrink`)
+### Memory helpers (`table.create`, `table.clear`, and `table.shrink`)
 
-Because Second Life scripts run with limited memory, SLua provides two helpers for optimizing how tables allocate space:
+Because Second Life scripts run with limited memory, SLua provides functions for optimizing how tables allocate space:
 
 <pre class="language-slua line-numbers"><code class="language-slua">-- pre-allocate an array of 10 slots initialized to 0
 local totals = table.create(10, 0)
+
+-- remove all entries while keeping the table's allocated capacity for reuse
+table.clear(totals)
 
 -- free unused memory after removing many entries from a large table
 table.shrink(totals)
@@ -626,11 +668,40 @@ table.shrink(totals)
 -- for sparse arrays, pass true to allow moving sparse keys into the dictionary part
 table.shrink(sparseTab, true)</code></pre>
 
-**`table.create(count, value)`** creates an array of `count` elements (with `value` optional; if provided, every slot from `1` to `count` starts with that value).
+**`table.create(count, value)`** creates an array of `count` elements (`value` is optional).
+- If `value` is provided, slots `1` through `count` are filled with `value` and `#t` is `count`.
+- If `value` is omitted, the table starts empty (`#t == 0`) with its array memory already reserved, ready to be filled without repeated reallocations.
+- Only reserves space for the **array** part, so it does not pre-allocate memory for dictionaries.
 - Pre-sizing a large array avoids resizing it repeatedly as you fill it.
+
+**`table.clear(t)`** empties every key-value pair from `t` (both array and dictionary entries) **without** releasing its allocated capacity, and returns nothing.
+- Reusing a cleared table in loops or frequent event handlers avoids repeatedly freeing and reallocating memory.
 
 **`table.shrink(t, shrink_sparse)`** releases unused internal capacity after you have deleted entries from a table.
 - `shrink_sparse` is optional (`false` by default); setting it to `true` lets SLua move keys from a sparse array into dictionary storage when doing so saves memory.
+
+### Read-only tables (`table.freeze` and `table.isfrozen`)
+
+When we want to prevent a table from being modified accidentally, such as configuration settings or lookup tables. we can lock it with **`table.freeze(t)`** and check its status with **`table.isfrozen(t)`**:
+
+<pre class="language-slua line-numbers"><code class="language-slua">local tabPrices = table.freeze({
+    Apple = 2.50,
+    Orange = 1.75,
+})
+
+print(table.isfrozen(tabPrices))  --> true
+-- tabPrices.Apple = 3.00        --> runtime error: attempt to modify a readonly table
+
+-- table.clone() always creates a new, unfrozen copy
+local editablePrices = table.clone(tabPrices)
+print(table.isfrozen(editablePrices))  --> false
+editablePrices.Apple = 3.00
+print(editablePrices.Apple)            --> 3</code></pre>
+
+- **`table.freeze(t)`** marks `t` as read-only in place and returns `t`. Any later attempt to add, change, or delete keys raises a runtime error.
+- **Shallow freeze:** `table.freeze()` only freezes the top-level table; any nested tables inside it remain writable unless we freeze them individually too.
+- **Don't freeze twice:** Calling `table.freeze()` on a table that is already frozen (or has a protected metatable) raises an error. Check `table.isfrozen(t)` first if you aren't sure.
+- **Unfreezing via clone:** A frozen table cannot be unfrozen in place, but `table.clone(t)` always returns an unfrozen shallow copy.
 
 ### Summary
 
@@ -649,6 +720,7 @@ These assume a **proper array** (consecutive integer keys starting at `1`, with 
 - **`table.sort(t, comp?)`**: Sorts `t` in place (ascending by default, or using a custom strict comparison function `comp(a, b)`).
 - **`table.concat(t, sep?, i?, j?)`**: Joins string/number elements into a single string separated by `sep`.
 - **`table.unpack(t, i?, j?)`**: Returns the elements of `t` as separate values.
+- **`table.pack(...)`**: Packs values into a new array table with `.n` set to the total argument count (preserving `nil` holes).
 
 ##### Creating, measuring & iterating
 - **`table.create(count, value?)`**: Creates a pre-sized array of `count` elements (optionally filled with `value`).
@@ -658,8 +730,11 @@ These assume a **proper array** (consecutive integer keys starting at `1`, with 
 #### Functions for any table
 These work on arrays, dictionaries, and mixed tables.
 
-##### Copying & memory
+##### Copying, freezing & memory
 - **`table.clone(t)`**: Creates a shallow copy of `t` (top-level keys and values only; nested tables still share references).
+- **`table.freeze(t)`**: Makes `t` read-only (shallow) and returns `t`; errors if already frozen.
+- **`table.isfrozen(t)`**: Returns `true` if `t` is frozen, `false` otherwise.
+- **`table.clear(t)`**: Empties all entries from `t` while keeping its allocated memory capacity for reuse.
 - **`table.shrink(t, shrink_sparse?)`**: Frees unused allocated memory in `t`. When `shrink_sparse` is `true` (default `false`), sparse array keys can be moved into the dictionary part to save memory.
 
 ##### Inspecting & iterating
@@ -675,6 +750,8 @@ Many table functions modify the table **in place**, which makes it easy to forge
 - **`table.clone(t)`**: Returns a **new** shallow copy of `t`.
 - **`table.extend(t, other)`**: Modifies `t` in place **and** returns `t`.
 - **`table.move(src, from, to, destIndex, dest?)`**: Modifies `dest` (default `src`) in place **and** returns `dest`.
+- **`table.pack(...)`**: Returns a **new** array table (with `.n`).
+- **`table.freeze(t)`**: Freezes `t` in place **and** returns `t`.
 - **`table.shrink(t, shrink_sparse?)`**: Shrinks `t` in place **and** returns `t`.
 
 ##### Returns something else
@@ -683,6 +760,7 @@ Many table functions modify the table **in place**, which makes it easy to forge
 - **`table.concat(t, sep?, i?, j?)`**: Returns a **`string`**.
 - **`table.unpack(t, i?, j?)`**: Returns **multiple values** (the elements from `t`).
 - **`table.maxn(t)`**: Returns a **`number`**.
+- **`table.isfrozen(t)`**: Returns a **`boolean`**.
 - **`next(t, key?)`**: Returns the next **`key, value`** pair (or `nil`).
 - **`pairs(t)`** / **`ipairs(t)`**: Return the **iterator values** used by `for ... in` loops.
 
@@ -690,9 +768,13 @@ Many table functions modify the table **in place**, which makes it easy to forge
 - **`table.insert(t, ...)`**
 - **`table.append(t, ...)`**
 - **`table.sort(t, comp?)`**
+- **`table.clear(t)`**
+
+#### Deprecated functions
+- **`table.getn(t)`**, **`table.foreach(t, fn)`**, and **`table.foreachi(t, fn)`** exist in SLua for legacy compatibility, but are deprecated—use `#t` and `for` loops (`pairs`, `ipairs`, or numeric `for`) instead.
 
 #### Key rules to remember
 - **1-based indexing:** Array indices start at `1`, not `0`.
 - **`nil` deletes:** Assigning `t[key] = nil` removes an entry; using `nil` as a key raises an error. Use `table.remove()` rather than `= nil` to delete from the middle of an array.
 - **Dictionaries are unordered:** Don't rely on `pairs()` order or add new keys while iterating; extract and sort keys in an array when order matters.
-- **Variables hold references:** `t2 = t1` and `t1 == t2` work on table references, not copies or contents—use `table.clone()` (or a recursive helper) when you need an independent copy.
+- **Variables hold references:** `t2 = t1` and `t1 == t2` work on table references, not copies or contents; use `table.clone()` (or a recursive helper) when you need an independent copy.
