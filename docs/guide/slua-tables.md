@@ -52,8 +52,10 @@ Let's look at the basics shown above:
 - **Creating an array:** We enclose values inside `{ }` separated by commas. SLua automatically assigns consecutive integer keys starting at **`1`** (**1-based indexing**): `"Apple"` is at `1`, `"Orange"` is at `2`, and `"Banana"` is at `3`.
 - **Reading and modifying:** Use square brackets `[index]` with the item's position.
 - **Length (`#`):** Putting `#` before an array table returns how many elements it contains.
-- **Converting to text (`table.concat`):** `table.concat(t, separator)` joins all elements of an array into a single string, placing the separator between each item.
-  - `table.concat()` only works on **strings and numbers**. If the array contains booleans, tables, vectors, or other types, it throws a runtime error.
+- **Converting to text (`table.concat`):** `table.concat(t, sep?, i?, j?)` joins array elements into a single `string`, placing the separator between each item.
+  - `sep` is optional and defaults to `""` (joining items directly together with no separator).
+  - Optional `i` and `j` indices let us join only a slice of the array from `i` through `j` (defaulting to `1` and `#t`).
+  - Only works on **strings and numbers**. If the array contains booleans, tables, vectors, or other types, it throws a runtime error.
 - **Proper arrays vs. sparse arrays:** All functions in the `table` library (and the `#` operator) are designed for **proper arrays**: tables with consecutive integer keys from `1` up to `#t` and no `nil` gaps ("holes"). If an array has missing indices in the middle, `#` and `table.*` functions will no longer behave reliably.
 
 #### Adding and removing elements
@@ -142,7 +144,7 @@ When adding more than one item at a time, SLua gives us three options:
   - <code class="language-slua">table.extend(table.extend(tab1, tab2), tab3)</code>
 - **`table.move(src, from, to, destIndex, dest)`** copies elements from index `from` through `to` in `src` into `dest`, starting at `destIndex`, and returns `dest`. `dest` is optional and defaults to `src`.
   - Despite its name, `table.move()` **copies** values rather than moving them; `src` stays unchanged unless `dest` is the same table as `src` (either passed explicitly or omitted).
-  - Passing `{}` as `dest` with `destIndex` `1` is a handy way to copy a slice of an array into a new table (lines 22–24).
+  - Passing `{}` as `dest` with `destIndex` `1` is a handy way to copy a slice of an array into a new table (lines 23–25).
   - Unlike `table.insert()`, `table.move()` writes directly starting at `destIndex` without shifting existing items out of the way.
 
 #### Looping through an array
@@ -288,7 +290,7 @@ Let's look at how dictionary syntax works:
 
 **Missing keys return `nil`:** Trying to read a key that isn't in the table returns `nil` (for example, `tabFruitQuantities[1]` is `nil` because `1` is not a key in this table).
 
-**Key types are strict:** Lookup requires both the same value and the same data type. For example, `t[1]` and `t["1"]` are separate keys , and a `uuid` key (`t[ll.GetOwner()]`) is **not** the same as a `string` key (`t[tostring(ll.GetOwner())]`). It's better to stick to one consistent key type per dictionary.
+**Key types are strict:** Lookup requires both the same value and the same data type. For example, `t[1]` and `t["1"]` are separate keys, and a `uuid` key (`t[ll.GetOwner()]`) is **not** the same as a `string` key (`t[tostring(ll.GetOwner())]`). It's better to stick to one consistent key type per dictionary.
 
 **Adding, updating, and deleting:**
 - Assigning to a new key adds it; assigning to an existing key overwrites it.
@@ -615,7 +617,7 @@ end
 --> Wool <- Sheep</code></pre>
 
 - **Step 1 (lines 12–17):** Collecting the keys into `sortedAnimals` and calling `table.sort(sortedAnimals)` sorts the keys in ascending alphabetical order.
-- **Step 2 (lines 29–35):** `table.sort()` accepts an optional comparison function as a second argument. It calls that function with two elements `(a, b)` from the array and expects `true` if `a` belongs **before** `b`, or `false` otherwise.
+- **Step 2 (lines 31–37):** `table.sort()` accepts an optional comparison function as a second argument. It calls that function with two elements `(a, b)` from the array and expects `true` if `a` belongs **before** `b`, or `false` otherwise.
   - Because `sortedAnimals` contains animal names, we use `farmAnimals[a]` and `farmAnimals[b]` to compare their products, falling back to `a < b` when two animals produce the same thing.
   - When a comparison function is only needed once, it's common to write it inline as an anonymous function (`function(a, b) ... end`).
 
@@ -682,7 +684,7 @@ table.shrink(sparseTab, true)</code></pre>
 
 ### Read-only tables (`table.freeze` and `table.isfrozen`)
 
-When we want to prevent a table from being modified accidentally, such as configuration settings or lookup tables. we can lock it with **`table.freeze(t)`** and check its status with **`table.isfrozen(t)`**:
+When we want to prevent a table from being modified accidentally, such as configuration settings or lookup tables, we can lock it with **`table.freeze(t)`** and check its status with **`table.isfrozen(t)`**:
 
 <pre class="language-slua line-numbers"><code class="language-slua">local tabPrices = table.freeze({
     Apple = 2.50,
@@ -764,7 +766,7 @@ Many table functions modify the table **in place**, which makes it easy to forge
 - **`next(t, key?)`**: Returns the next **`key, value`** pair (or `nil`).
 - **`pairs(t)`** / **`ipairs(t)`**: Return the **iterator values** used by `for ... in` loops.
 
-##### Returns nothing (modifies in place, never assign `t = ...`)
+##### Returns nothing (modifies in place; never assign `t = ...`)
 - **`table.insert(t, ...)`**
 - **`table.append(t, ...)`**
 - **`table.sort(t, comp?)`**
