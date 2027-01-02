@@ -28,3 +28,399 @@ All tables work the same way under the hood, but in practice we mostly use them 
   - Unlike arrays, dictionaries have no guaranteed order—entries are stored internally for fast lookup, so looping through them produces an unpredictable order.
 - We can also **nest** tables inside one another, such as an array of dictionaries or a dictionary of dictionaries, to represent complex, structured data.
 
+### Array tables
+
+An **array table** is simply a regular table whose keys are consecutive integers starting from `1` (`1`, `2`, `3`, ...). We use arrays whenever order matters, or when we have a collection of similar items.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- creating, reading, modifying, and joining into a string
+local myTab = {}
+local tabFruits = { "Apple", "Orange", "Banana" }
+
+print(`We have {#tabFruits} fruits`)  --> We have 3 fruits
+
+-- read and modify by index (1-based)
+print(tabFruits[2])  --> Orange
+tabFruits[3] = "Melon"
+print(tabFruits[3])  --> Melon
+
+-- join all elements into a single string
+local myStr = table.concat(tabFruits, ", ")
+print(myStr)  --> Apple, Orange, Melon</code></pre>
+
+Let's look at the basics shown above:
+- **Creating an array:** We enclose values inside `{ }` separated by commas. SLua automatically assigns consecutive integer keys starting at **`1`** (**1-based indexing**): `"Apple"` is at `1`, `"Orange"` is at `2`, and `"Banana"` is at `3`.
+- **Reading and modifying:** Use square brackets `[index]` with the item's position.
+- **Length (`#`):** Putting `#` before an array table returns how many elements it contains.
+- **Converting to text (`table.concat`):** `table.concat(t, separator)` joins all elements of an array into a single string, placing the separator between each item.
+- **Proper arrays vs. sparse arrays:** All functions in the `table` library (and the `#` operator) are designed for **proper arrays**—tables with consecutive integer keys from `1` up to `#t` and no `nil` gaps ("holes"). If an array has missing indices in the middle, `#` and `table.*` functions will no longer behave reliably.
+
+#### Adding and removing elements
+
+<pre class="language-slua line-numbers"><code class="language-slua">local tabFruits = { "Apple", "Orange", "Melon" }
+
+-- add to the end
+tabFruits[#tabFruits + 1] = "Pear"
+table.insert(tabFruits, "Mango")
+print(`We have {#tabFruits} fruits`)  --> We have 5 fruits
+
+-- insert at a specific position (shifts later elements up)
+table.insert(tabFruits, 1, "Lemon")
+table.insert(tabFruits, 3, "Grape")
+print(table.concat(tabFruits, ", "))  --> Lemon, Apple, Grape, Orange, Melon, Pear, Mango
+
+-- remove the last item, then remove the item at index 3
+local lastFruit = table.remove(tabFruits)
+local thirdFruit = table.remove(tabFruits, 3)
+print(lastFruit, thirdFruit)          --> Mango    Grape
+print(table.concat(tabFruits, ", "))  --> Lemon, Apple, Orange, Melon, Pear</code></pre>
+
+Notice how adding and removing works in SLua:
+- **Adding at the end:** Assigning to `tabFruits[#tabFruits + 1]` or calling `table.insert(tabFruits, "Mango")` appends a single value to the end of the array.
+- **Inserting at a position:** Passing three arguments, `table.insert(t, index, value)`, inserts `value` *before* `index` and shifts all elements from `index` onward one spot to the right.
+  - Keep `index` between `1` and `#t + 1`. Using a larger index leaves `nil` gaps in between, turning the table into a sparse array.
+- **Removing elements:** `table.remove(t)` removes the last item, while `table.remove(t, index)` removes the item at `index` and shifts everything after it one spot to the left to close the gap.
+- **In-place modification:** Both `table.insert()` and `table.remove()` modify the table directly in place—we do **not** reassign the result back to `tabFruits`. (`table.insert()` returns nothing, while `table.remove()` returns the element that was removed.)
+
+#### Finding and sorting
+
+<pre class="language-slua line-numbers"><code class="language-slua">local tabFruits = { "Lemon", "Apple", "Orange", "Melon", "Pear" }
+
+-- find the exact position of an element
+local indexOrange = table.find(tabFruits, "Orange")
+print(indexOrange, tabFruits[indexOrange])  --> 3    Orange
+
+-- insert a new fruit right after "Orange"
+if indexOrange then
+    table.insert(tabFruits, indexOrange + 1, "Kiwi")
+end
+
+-- sort alphabetically (or numerically for numbers)
+table.sort(tabFruits)
+print(table.concat(tabFruits, ", "))  --> Apple, Kiwi, Lemon, Melon, Orange, Pear</code></pre>
+
+- **`table.find(t, value)`** searches from index `1` onward for an **exact match** (wildcards are not supported) and returns its index, or `nil` if the value isn't found.
+  - Because `table.insert(t, index, ...)` inserts *before* `index`, inserting at `indexOrange + 1` places the new element right *after* `"Orange"`.
+- **`table.sort(t)`** sorts the array in place—alphabetically for strings and numerically for numbers. *(For custom sorting rules, `table.sort()` also accepts a comparison function as a second argument.)*
+
+#### Adding multiple elements and combining arrays
+
+<pre class="language-slua line-numbers"><code class="language-slua">local tabFruits = { "Apple", "Lemon", "Melon", "Orange", "Pear" }
+
+-- append several individual values at once
+table.append(tabFruits, "Mango", "Peach", "Pineapple")
+print(table.concat(tabFruits, ", "))
+--> Apple, Lemon, Melon, Orange, Pear, Mango, Peach, Pineapple
+
+-- join another array onto the end
+local tabJapaneseFruits = { "Yuzu", "Satsuma Mandarin", "Fuji Apple" }
+table.extend(tabFruits, tabJapaneseFruits)
+print(table.concat(tabFruits, ", "))
+--> Apple, Lemon, Melon, Orange, Pear, Mango, Peach, Pineapple, Yuzu, Satsuma Mandarin, Fuji Apple
+
+-- copy elements or slice a range with table.move()
+local baseFruits = { "Apple", "Lemon", "Melon", "Orange", "Pear" }
+local exoticFruits = { "DragonFruit", "Rambutan", "Lychee" }
+
+-- copy all of exoticFruits onto the end of baseFruits (same as table.extend)
+table.move(exoticFruits, 1, #exoticFruits, #baseFruits + 1, baseFruits)
+print(table.concat(baseFruits, ", "))
+--> Apple, Lemon, Melon, Orange, Pear, DragonFruit, Rambutan, Lychee
+
+-- extract a slice (indices 2 to 4) into a brand-new array
+local someFruits = table.move(baseFruits, 2, 4, 1, {})
+print(table.concat(someFruits, ", "))
+--> Lemon, Melon, Orange</code></pre>
+
+When adding more than one item at a time, SLua gives us three options:
+- **`table.append(t, v1, v2, ...)`** adds any number of individual values to the end of `t` in a single call.
+- **`table.extend(t, otherArray)`** appends every element from `otherArray` to the end of `t`. It modifies `t` in place and also returns `t`, so we can chain calls when combining several arrays:
+  - <code class="language-slua">table.extend(table.extend(tab1, tab2), tab3)</code>
+- **`table.move(src, from, to, destIndex, dest)`** copies elements from index `from` through `to` in `src` into `dest`, starting at `destIndex`, and returns `dest`. `dest` is optional and defaults to `src`.
+  - Despite its name, `table.move()` **copies** values rather than moving them; `src` stays unchanged unless `dest` is the same table as `src` (either passed explicitly or omitted).
+  - Passing `{}` as `dest` with `destIndex` `1` is a handy way to copy a slice of an array into a new table (lines 22–24).
+  - Unlike `table.insert()`, `table.move()` writes directly starting at `destIndex` without shifting existing items out of the way.
+
+#### Looping through an array
+
+<pre class="language-slua line-numbers"><code class="language-slua">local tabFruits = { "Apple", "Orange", "Banana", "Pear" }
+
+-- loop with index and value
+for i, fruit in ipairs(tabFruits) do
+    print(`index {i} is {fruit}`)
+end
+--> index 1 is Apple
+--> index 2 is Orange
+--> index 3 is Banana
+--> index 4 is Pear
+
+-- ignore the index using _
+for _, fruit in ipairs(tabFruits) do
+    print(fruit)
+end
+--> Apple
+--> Orange
+--> Banana
+--> Pear</code></pre>
+
+- **`ipairs(t)`** iterates through an array in order (`1`, `2`, `3`, ...), giving both the index (`i`) and the value (`fruit`) on each step, and stopping if it hits a `nil` gap.
+- We can also iterate directly without `ipairs()` using a generalized `for` loop: <code class="language-slua">for i, fruit in tabFruits do</code>.
+- Using `_` as the first variable name is a common convention to show that we don't need the index and only care about the value.
+- If you ever want to pass all elements of an array as separate values (for example, when printing), you can use `table.unpack()`:
+  - <code class="language-slua">print(table.unpack(tabFruits))</code>
+
+### Dictionary tables
+
+A **dictionary table** stores **key-value pairs** using descriptive labels (keys) instead of numbered positions (`1`, `2`, `3`, ...). Instead of asking *"what is at position 2?"*, we ask *"what value belongs to this key?"*.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- creating, reading, adding, updating, and deleting
+local tabFruitQuantities = {
+    Apple = 5,
+    Orange = 10,
+    Banana = 12,
+}
+
+-- read with dot notation or square brackets
+print(tabFruitQuantities.Orange)            --> 10
+print(tabFruitQuantities["Passion Fruit"])  --> nil
+
+local myFruit = "Apple"
+print(tabFruitQuantities[myFruit])          --> 5
+
+-- add new entries
+tabFruitQuantities.Grape = 20
+tabFruitQuantities["Passion Fruit"] = 3
+
+-- update an existing entry
+tabFruitQuantities.Apple = 15
+tabFruitQuantities.Apple += 3
+print(tabFruitQuantities.Apple)             --> 18
+
+-- delete an entry by setting it to nil
+tabFruitQuantities.Orange = nil
+print(tabFruitQuantities.Orange)            --> nil</code></pre>
+
+Let's look at how dictionary syntax works:
+
+**Dot notation (`.`):** Clean and easy to read (`tabFruitQuantities.Orange`), but it only works for **literal** keys that have no spaces or special characters and don't start with a number. You cannot use dot notation with a variable holding a key name.
+
+**Square bracket notation (`[]`):** Works everywhere. Use `[]` whenever a key:
+- has spaces or special characters (`tabFruitQuantities["Passion Fruit"]`),
+- is stored in a variable (`tabFruitQuantities[myFruit]`, or
+- is a non-string type like a number or a UUID (`players[playerUUID]`).
+
+**Missing keys return `nil`:** Trying to read a key that isn't in the table returns `nil` (for example, `tabFruitQuantities[1]` is `nil` because `1` is not a key in this table).
+
+**Adding, updating, and deleting:**
+- Assigning to a new key adds it; assigning to an existing key overwrites it.
+- Assigning `nil` to a key deletes the entry completely and frees its memory.
+- Array functions like `table.insert()`, `table.remove()`, `table.concat()`, and the `#` length operator do **not** work for dictionaries, because dictionaries have no numbered sequence of positions.
+
+#### Looping and counting with `pairs()`
+
+<pre class="language-slua line-numbers"><code class="language-slua">local tabFruitQuantities = {
+    Apple = 18,
+    Banana = 12,
+    Grape = 20,
+    ["Passion Fruit"] = 3,
+}
+
+-- loop through all key-value pairs (order is not guaranteed)
+for name, quantity in pairs(tabFruitQuantities) do
+    print(`{name} has a quantity of {quantity}`)
+end
+--> Grape has a quantity of 20
+--> Apple has a quantity of 18
+--> Passion Fruit has a quantity of 3
+--> Banana has a quantity of 12
+
+-- count how many entries are in the dictionary
+local totalKeys = 0
+for _ in pairs(tabFruitQuantities) do
+    totalKeys += 1
+end
+print(`Total fruits: {totalKeys}`)  --> Total fruits: 4</code></pre>
+
+- **Keys with spaces inside `{ }`:** When creating a dictionary literal with a key that has spaces, special characters, or comes from a variable/expression, wrap the key in square brackets: `["Passion Fruit"] = 3`.
+- **`pairs(t)`:** Loops through all key-value pairs in a dictionary. (A generalized `for` loop, <code class="language-slua">for name, quantity in tabFruitQuantities do</code>. also works directly.)
+- **No guaranteed order:** Dictionaries store keys using an internal hashing layout for fast lookup, not in alphabetical or insertion order. Effectively, the order you get when looping is unpredictable. *(If you need sorted output, collect the keys into an array, sort them with `table.sort()`, and loop over that array.)*
+- **Don't add new keys while looping:** Adding new keys to a dictionary inside a loop causes unpredictable behavior, because there's no way to know whether the new key falls before or after the loop's current position. Collect new entries in a separate table and add them after the loop finishes.
+- **Counting keys:** Because `#` only measures sequential array indices starting at `1`, we count dictionary entries using a loop with a counter. If you check the count very often without adding/removing keys as frequently, keeping a separate counter variable and updating it (`+= 1` / `-= 1`) when entries change is faster than looping every time.
+- **Checking if a dictionary is empty:** Because `#t == 0` only works for arrays, use `next(myTab) == nil` to check whether a dictionary is empty (`next()` also works on arrays).
+
+### Nested tables
+
+Because tables can store other tables as values, we can nest them to represent rich, structured data; there is no depth limit beyond available script memory, and we can freely combine arrays and dictionaries.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- a dictionary of dictionaries
+local tabFruitData = {
+    Apple = {
+        color = "Red",
+        averageWeight = 0.15, -- in kilograms
+        pricePerKg = 2.50,
+    },
+    Orange = {
+        color = "Orange",
+        averageWeight = 0.20,
+        pricePerKg = 1.75,
+    },
+    Banana = {
+        color = "Yellow",
+        averageWeight = 0.12,
+        pricePerKg = 1.99,
+    },
+}
+
+-- store a reference to an inner table, or chain accesses directly
+local appleInfo = tabFruitData.Apple
+print("Apple color:", appleInfo.color)                    --> Apple color: Red
+print("Apple price:", appleInfo.pricePerKg)               --> Apple price: 2.5
+
+print("Orange price per kg:", tabFruitData.Orange.pricePerKg)      --> Orange price per kg: 1.75
+print("Banana average weight:", tabFruitData.Banana.averageWeight) --> Banana average weight: 0.12
+
+-- add a new nested table
+tabFruitData.Grape = {
+    color = "Purple",
+    averageWeight = 0.005,
+    pricePerKg = 4.50,
+}
+print("Grape color:", tabFruitData.Grape.color)           --> Grape color: Purple
+
+-- update a single nested field
+tabFruitData.Apple.pricePerKg = 2.99
+print("New Apple price:", tabFruitData.Apple.pricePerKg)  --> New Apple price: 2.99
+
+-- remove an entry and all its nested data
+tabFruitData.Banana = nil
+
+-- check safely before accessing nested fields
+if tabFruitData.Banana == nil then
+    print("There is no data for Banana.")
+end
+--> There is no data for Banana.</code></pre>
+
+- **Trailing commas:** The comma after the last entry in a table (like after `Banana = { ... },` or `pricePerKg = 2.50,`) is optional, and keeping it is good practice so adding another entry later won't trigger a syntax error.
+- **Chaining and references:** You can chain keys from the outside in (`tabFruitData.Orange.pricePerKg`, or store an inner table in a variable (`local appleInfo = tabFruitData.Apple`).
+  - Remember that `appleInfo` holds a **reference** to that inner table; modifying `appleInfo.pricePerKg` also modifies `tabFruitData.Apple.pricePerKg`.
+- **Safe checking:** Always make sure a parent key exists before indexing deeper into it (for example, checking <code class="language-slua">if tabFruitData.Banana ~= nil then</code> or <code class="language-slua">if tabFruitData.Banana then</code>). Trying to read `tabFruitData.Banana.color` when `tabFruitData.Banana` is `nil` causes a runtime error.
+
+You can also combine arrays with nested tables; for example, arrays of arrays (like a 2D grid) or arrays of dictionaries (like a list of items or players):
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- array of arrays
+local grid = {
+    { 1, 2, 3 },
+    { 4, 5, 6 },
+}
+print(grid[2][1])  --> 4
+
+-- array of dictionaries
+local inventory = {
+    { name = "Apple", quantity = 5 },
+    { name = "Orange", quantity = 10 },
+}
+print(inventory[1].name, inventory[1].quantity)  --> Apple    5</code></pre>
+
+- **Arrays of arrays:** SLua doesn't support comma-separated multidimensional indexing like `grid[row, col]`. Instead, chain brackets (`grid[row][col]`): `grid[2]` retrieves the second inner array, and `[1]` reads its first element.
+- **Arrays of dictionaries:** You can mix bracket and dot notation along the chain, `inventory[1].name` gets the dictionary at index `1` and then reads its `name` key.
+
+### References, copying, and comparing
+
+As mentioned in the introduction, a table variable does not hold the table's data directly; it holds a **reference** (an internal handle) pointing to where that table lives in script memory, much like a UUID refers to an object in-world rather than storing the object itself inside the variable.
+
+This affects how assigning, passing to functions, and comparing tables work.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- assigning a table copies the reference, not the table
+local tab1 = { 10, 20, 30 }
+local tab2 = tab1
+
+tab1[2] = 15
+print(tab1[2], tab2[2])  --> 15    15
+
+-- use table.clone() to make a separate copy
+local tab3 = table.clone(tab1)
+tab3[2] = 99
+print(tab1[2], tab3[2])  --> 15    99
+
+-- comparing tables checks references, not contents
+local a = { 10, 20, 30 }
+local b = { 10, 20, 30 }
+print(a == b)            --> false (two separate tables in memory)
+print(tab1 == tab2)      --> true  (both reference the same table)</code></pre>
+
+**Copying references (`tab2 = tab1`):** There is still only one table in memory, with two variables pointing to it. Changing a value through either variable is visible through both.
+
+**Making a copy (`table.clone(t)`):** `table.clone()` creates a new table with its own reference and copies the top-level keys and values into it.
+- **Shallow copy:** `table.clone()` only copies the first level. If a table contains nested tables, the cloned table still shares references to those same inner tables. *(To copy all nested levels independently, you would need to write a custom recursive copy function.)*
+
+- **Comparing with `==`:** Writing <code class="language-slua">a == b</code> checks whether `a` and `b` point to the **exact same table** in memory, not whether they contain the same values. Even two tables with identical contents compare as `false` if they were created separately (and comparing variables of different types is always `false`).
+- To compare array lengths instead, compare `#a == #b`.
+- To check if a table is empty, use `#t == 0` for arrays or `next(t) == nil` for any table.
+
+#### Passing tables to functions
+
+In SLua, all function arguments are passed **by value**, meaning a function receives a copy of whatever is stored in the variable. For a table variable, that value is the **reference** to the table.
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- reassigning the parameter variable does NOT affect the outside variable
+local function replaceTable(tab)
+    tab = { "x", "y", "z" }
+    print("Inside:", tab[1])   --> Inside: x
+end
+
+local tabTest = { "a", "b", "c" }
+replaceTable(tabTest)
+print("Outside:", tabTest[1])  --> Outside: a
+
+-- modifying the table's contents DOES affect the original table
+local function modifyTable(tab)
+    tab[1] = "x"
+    print("Inside:", tab[1])   --> Inside: x
+end
+
+modifyTable(tabTest)
+print("Outside:", tabTest[1])  --> Outside: x</code></pre>
+
+- In `replaceTable()`, `tab = { "x", "y", "z" }` simply points the local parameter `tab` to a brand-new table, leaving `tabTest` untouched.
+- In `modifyTable()`, `tab[1] = "x"` follows the shared reference and modifies the original table directly, so the change is visible outside the function too.
+- If you want a function to modify a table without causing side effects for the caller, clone it first inside the function: <code class="language-slua">local copy = table.clone(tab)</code>.
+
+### Custom sorting and sorting dictionaries
+
+By default, `table.sort()` sorts an array in ascending order (alphabetically for strings, numerically for numbers). To sort in descending order, or to sort tables of nested values, we pass a **comparison function** as a second argument.
+
+Because dictionaries have no guaranteed order, we cannot sort a dictionary directly. Instead, we copy its entries into an array of dictionaries and sort that array.
+
+<pre class="language-slua line-numbers"><code class="language-slua">local scores = {
+    [uuid("0f16c0e1-384e-4b5f-b7ce-886dda3bce41")] = 150,
+    [uuid("ebff743c-5e47-400a-8ea6-a3bdb417b457")] = 250,
+    [uuid("a1f62da5-dfab-4bfa-a918-75519517b753")] = 250,
+}
+
+-- comparator function: higher score first, then alphabetical name on ties
+local function sortScores(a, b)
+    if a.points == b.points then
+        return ll.GetDisplayName(a.userId) < ll.GetDisplayName(b.userId)
+    else
+        return a.points > b.points
+    end
+end
+
+-- copy dictionary entries into an array so we can sort them
+local sorted = {}
+for userId, points in scores do
+    table.insert(sorted, { userId = userId, points = points })
+end
+
+-- pass the function itself (without parentheses)
+table.sort(sorted, sortScores)
+
+for _, entry in sorted do
+    print(`{entry.points} - {ll.GetDisplayName(entry.userId)}`)
+end</code></pre>
+
+**How the comparison function works:** `table.sort()` calls our function with two elements `(a, b)` from the array. It should return `true` if `a` belongs **before** `b`, and `false` otherwise.
+- Always use strict comparisons (`<` or `>`), **never** `<=` or `>=`. Returning `true` when two elements are equal causes `table.sort()` to fail with an `"invalid order function for sorting"` runtime error.
+
+**Passing the function without `()`:** In SLua, functions are values just like numbers or tables, so we write `table.sort(sorted, sortScores)` without parentheses. Writing `sortScores()` would *call* the function immediately and pass its result instead.
+- We can also write the comparator inline as an anonymous function:
+  - <code class="language-slua">table.sort(sorted, function(a, b) return a.points > b.points end)</code>
+
