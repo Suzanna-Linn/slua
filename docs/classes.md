@@ -32,7 +32,7 @@ A variety of classes designed to expand your knowledge.
 A series to learn how to connect with Google Workspace services using SLua and Google Apps Script. Everything will be approached from a scripter's point of view, focusing on programmatic interaction with Google services rather than their use as an end user.
 
 - **Class 1. Introduction, setup and connection test**  
-  - Overview of the possibilities, configuration and first connection between your SLua script and Google. A simple "Hello from Google" example.
+Overview of the possibilities, configuration and first connection between your SLua script and Google. A simple "Hello from Google" example.
 - **Class 2. Google Sheets – Storing and managing data**
   - Working with spreadsheets, storing and retrieving data.
   - Practical example: building an in-world classroom statistics system, saving and managing the results in a spreadsheet.
