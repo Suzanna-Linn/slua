@@ -167,6 +167,44 @@ end
 - Using `_` as the first variable name is a common convention to show that we don't need the index and only care about the value.
 - If you ever want to pass all elements of an array as separate values (for example, when printing), you can use `table.unpack()`:
   - <code class="language-slua">print(table.unpack(tabFruits))</code>
+ 
+#### Sparse arrays (why holes break array functions)
+
+Earlier we noted that array functions only behave reliably on **proper arrays** with no `nil` gaps. Here is what happens when you create a **sparse array** (an array with missing indices in the middle) and try to use `#` and `table.*` functions on it:
+
+<pre class="language-slua line-numbers"><code class="language-slua">local x = {}
+for _, v in { 1, 2, 4, 6, 8, 9, 10, 12, 13, 16 } do
+    x[v] = 1
+end
+
+-- missing indices: 3, 5, 7, 11, 14, 15
+print(#x)  --> 16
+
+-- ipairs() stops at the first nil (index 3)
+for index, value in ipairs(x) do
+    print(index, value)
+end
+--> 1    1
+--> 2    1
+
+-- table.find() also stops at the first nil (index 3)
+x[4] = "hello"
+print(table.find(x, "hello"))  --> nil
+
+-- table.insert() writes at #x + 1 (index 17), and #x jumps to 13!
+table.insert(x, "bye")
+print(x[17])  --> bye
+print(#x)     --> 13
+
+-- table.remove() ignores indices outside 1..#x
+table.remove(x, 17)
+print(x[17])  --> bye (still there!)</code></pre>
+
+Why does it behave so erratically?
+- **How `#` works on sparse arrays:** SLua computes `#t` using a binary search for *any* boundary `n` where `t[n]` exists and `t[n + 1]` is `nil`. In a sparse array there are multiple boundaries—`13` is just as valid a boundary as `16` because `x[13]` exists and `x[14]` is `nil`. The only guarantee `#t` gives is that `t[#t]` is not `nil` and `t[#t + 1]` is `nil`.
+- **`ipairs()` and `table.find()` stop at the first hole:** Both walk sequentially from `1` and stop the moment they hit `nil` at index `3`, making `"hello"` at index `4` invisible to `table.find()`. *(Unlike `ipairs()`, a `pairs(x)` or generalized `for` loop will still visit every key, though without guaranteed order after the gaps.)*
+- **`table.insert()` and `table.remove()` rely on `#t`:** `table.insert(x, "bye")` puts `"bye"` at `#x + 1` (`17`), which causes SLua to recalculate `#x` as `13`. Then `table.remove(x, 17)` ignores the call completely because `table.remove()` only operates on indices from `1` to `#x`.
+- **Rule of thumb:** Always use `table.remove()` instead of `= nil` to delete items from the middle of an array. If you intentionally need gaps or non-consecutive numeric keys, treat the table as a dictionary instead of using `#` or array functions.
 
 ### Dictionary tables
 
@@ -352,7 +390,7 @@ print(tab1 == tab2)      --> true  (both reference the same table)</code></pre>
 **Making a copy (`table.clone(t)`):** `table.clone()` creates a new table with its own reference and copies the top-level keys and values into it.
 - **Shallow copy:** `table.clone()` only copies the first level. If a table contains nested tables, the cloned table still shares references to those same inner tables. *(To copy all nested levels independently, you would need to write a custom recursive copy function.)*
 
-- **Comparing with `==`:** Writing <code class="language-slua">a == b</code> checks whether `a` and `b` point to the **exact same table** in memory, not whether they contain the same values. Even two tables with identical contents compare as `false` if they were created separately (and comparing variables of different types is always `false`).
+**Comparing with `==`:** Writing <code class="language-slua">a == b</code> checks whether `a` and `b` point to the **exact same table** in memory, not whether they contain the same values. Even two tables with identical contents compare as `false` if they were created separately (and comparing variables of different types is always `false`).
 - To compare array lengths instead, compare `#a == #b`.
 - To check if a table is empty, use `#t == 0` for arrays or `next(t) == nil` for any table.
 
@@ -382,6 +420,95 @@ print("Outside:", tabTest[1])  --> Outside: x</code></pre>
 - In `replaceTable()`, `tab = { "x", "y", "z" }` simply points the local parameter `tab` to a brand-new table, leaving `tabTest` untouched.
 - In `modifyTable()`, `tab[1] = "x"` follows the shared reference and modifies the original table directly, so the change is visible outside the function too.
 - If you want a function to modify a table without causing side effects for the caller, clone it first inside the function: <code class="language-slua">local copy = table.clone(tab)</code>.
+
+#### Deep copying and comparing contents
+
+Because `table.clone()` only makes a shallow copy and `==` only compares references, SLua does not include built-in functions for deep copying or comparing table contents. When you need them, you can write your own helper functions:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- recursively copy a table and all nested tables inside it
+local function deepClone(t)
+    if typeof(t) ~= "table" then
+        return t
+    end
+
+    local clone = table.clone(t)
+    for key, value in clone do
+        if typeof(value) == "table" then
+            clone[key] = deepClone(value)
+        end
+    end
+
+    return clone
+end
+
+-- compare top-level keys and values only (nested tables are compared by reference)
+local function shallowCompare(t1, t2)
+    if t1 == t2 then
+        return true
+    end
+    if typeof(t1) ~= "table" or typeof(t2) ~= "table" then
+        return false
+    end
+
+    for key, value in t1 do
+        if t2[key] ~= value then
+            return false
+        end
+    end
+
+    for key in t2 do
+        if t1[key] == nil then
+            return false
+        end
+    end
+
+    return true
+end
+
+-- recursively compare two tables and any nested tables inside them
+local function deepCompare(t1, t2)
+    if t1 == t2 then
+        return true
+    end
+    if typeof(t1) ~= "table" or typeof(t2) ~= "table" then
+        return false
+    end
+
+    for key, value1 in t1 do
+        local value2 = t2[key]
+        if value2 == nil or not deepCompare(value1, value2) then
+            return false
+        end
+    end
+
+    for key in t2 do
+        if t1[key] == nil then
+            return false
+        end
+    end
+
+    return true
+end
+
+-- example: deepClone vs. shallow table.clone
+local original = { name = "Alice", scores = { 10, 20 } }
+local copy = deepClone(original)
+copy.scores[1] = 99
+print(original.scores[1], copy.scores[1])  --> 10    99
+
+-- example: shallowCompare vs. deepCompare
+local t1 = { a = 1, nested = { 10, 20 } }
+local t2 = { a = 1, nested = { 10, 20 } }
+local t3 = { a = 1, nested = t1.nested }
+
+print(shallowCompare(t1, t2))  --> false (nested tables have different references)
+print(shallowCompare(t1, t3))  --> true  (t1.nested and t3.nested share a reference)
+print(deepCompare(t1, t2))     --> true  (nested contents match)</code></pre>
+
+- **`deepClone(t)`** uses `table.clone()` on each table level and calls itself whenever a value is another table, ensuring nested tables are duplicated instead of shared.
+- **`shallowCompare(t1, t2)`** checks that both tables have the exact same keys and matching top-level values (faster when you don't have nested tables, or when nested tables only need to match by reference).
+- **`deepCompare(t1, t2)`** walks into nested tables recursively to verify that every level has matching keys and values.
+- **Keep in mind:** Both `deepClone()` and `deepCompare()` assume your tables don't contain circular references (for example, a table that stores a reference back to itself or an ancestor table), which would cause infinite recursion.
 
 ### Custom sorting and sorting dictionaries
 
