@@ -52,6 +52,7 @@ Let's look at the basics shown above:
 - **Reading and modifying:** Use square brackets `[index]` with the item's position.
 - **Length (`#`):** Putting `#` before an array table returns how many elements it contains.
 - **Converting to text (`table.concat`):** `table.concat(t, separator)` joins all elements of an array into a single string, placing the separator between each item.
+  - `table.concat()` only works on **strings and numbers**. If the array contains booleans, tables, vectors, or other types, it throws a runtime error.
 - **Proper arrays vs. sparse arrays:** All functions in the `table` library (and the `#` operator) are designed for **proper arrays**—tables with consecutive integer keys from `1` up to `#t` and no `nil` gaps ("holes"). If an array has missing indices in the middle, `#` and `table.*` functions will no longer behave reliably.
 
 #### Adding and removing elements
@@ -162,11 +163,13 @@ end
 --> Banana
 --> Pear</code></pre>
 
-- **`ipairs(t)`** iterates through an array in order (`1`, `2`, `3`, ...), giving both the index (`i`) and the value (`fruit`) on each step, and stopping if it hits a `nil` gap.
+**`ipairs(t)`** iterates through an array in order (`1`, `2`, `3`, ...), giving both the index (`i`) and the value (`fruit`) on each step, and stopping if it hits a `nil` gap.
 - We can also iterate directly without `ipairs()` using a generalized `for` loop: <code class="language-slua">for i, fruit in tabFruits do</code>.
 - Using `_` as the first variable name is a common convention to show that we don't need the index and only care about the value.
-- If you ever want to pass all elements of an array as separate values (for example, when printing), you can use `table.unpack()`:
+
+**`table.unpack(t)`** converts an array's elements into separate values, handy for passing them as arguments or assigning several variables at once or when printing:
   - <code class="language-slua">print(table.unpack(tabFruits))</code>
+  - <code class="language-slua">local first, second, third = table.unpack(tabFruits)</code>
  
 #### Sparse arrays (why holes break array functions)
 
@@ -204,6 +207,7 @@ Why does it behave so erratically?
 - **How `#` works on sparse arrays:** SLua computes `#t` using a binary search for *any* boundary `n` where `t[n]` exists and `t[n + 1]` is `nil`. In a sparse array there are multiple boundaries—`13` is just as valid a boundary as `16` because `x[13]` exists and `x[14]` is `nil`. The only guarantee `#t` gives is that `t[#t]` is not `nil` and `t[#t + 1]` is `nil`.
 - **`ipairs()` and `table.find()` stop at the first hole:** Both walk sequentially from `1` and stop the moment they hit `nil` at index `3`, making `"hello"` at index `4` invisible to `table.find()`. *(Unlike `ipairs()`, a `pairs(x)` or generalized `for` loop will still visit every key, though without guaranteed order after the gaps.)*
 - **`table.insert()` and `table.remove()` rely on `#t`:** `table.insert(x, "bye")` puts `"bye"` at `#x + 1` (`17`), which causes SLua to recalculate `#x` as `13`. Then `table.remove(x, 17)` ignores the call completely because `table.remove()` only operates on indices from `1` to `#x`.
+- **Finding the highest numeric key (`table.maxn`):** If you ever need the largest positive numeric key in a sparse array (or dictionary), use `table.maxn(t)` (`0` if there are none). In the example above, `table.maxn(x)` returns `17` even when `#x` returns `13`.
 - **Rule of thumb:** Always use `table.remove()` instead of `= nil` to delete items from the middle of an array. If you intentionally need gaps or non-consecutive numeric keys, treat the table as a dictionary instead of using `#` or array functions.
 
 ### Dictionary tables
@@ -388,7 +392,10 @@ print(tab1 == tab2)      --> true  (both reference the same table)</code></pre>
 **Copying references (`tab2 = tab1`):** There is still only one table in memory, with two variables pointing to it. Changing a value through either variable is visible through both.
 
 **Making a copy (`table.clone(t)`):** `table.clone()` creates a new table with its own reference and copies the top-level keys and values into it.
-- **Shallow copy:** `table.clone()` only copies the first level. If a table contains nested tables, the cloned table still shares references to those same inner tables. *(To copy all nested levels independently, you would need to write a custom recursive copy function.)*
+- **Shallow copy:** `table.clone()` only copies the first level. If a table contains nested tables, the cloned table still shares references to those same inner tables.
+- **Merging without modifying originals:** Combining `table.clone()` with `table.extend()` or `table.move()` lets you join two arrays into a brand-new table while leaving both originals untouched:
+  - <code class="language-slua">local combined = table.extend(table.clone(tab1), tab2)</code>
+  - <code class="language-slua">local combined = table.move(tab2, 1, #tab2, #tab1 + 1, table.clone(tab1))</code>
 
 **Comparing with `==`:** Writing <code class="language-slua">a == b</code> checks whether `a` and `b` point to the **exact same table** in memory, not whether they contain the same values. Even two tables with identical contents compare as `false` if they were created separately (and comparing variables of different types is always `false`).
 - To compare array lengths instead, compare `#a == #b`.
@@ -512,37 +519,92 @@ print(deepCompare(t1, t2))     --> true  (nested contents match)</code></pre>
 
 ### Custom sorting and sorting dictionaries
 
-By default, `table.sort()` sorts an array in ascending order (alphabetically for strings, numerically for numbers). To sort in descending order, or to sort tables of nested values, we pass a **comparison function** as a second argument.
+By default, `table.sort()` sorts an array in ascending order (alphabetically for strings, numerically for numbers).
+- To sort in descending order, or to sort dictionaries or tables of nested values, we pass a **comparison function** as a second argument.
 
-Because dictionaries have no guaranteed order, we cannot sort a dictionary directly. Instead, we copy its entries into an array of dictionaries and sort that array.
+Dictionaries have no defined order, so we cannot sort a dictionary directly
+- Only arrays can be sorted with `table.sort()`.
+- To display or process a dictionary in a specific order, we copy its keys into an array, sort that array, and look up the values from the dictionary.
 
-<pre class="language-slua line-numbers"><code class="language-slua">local scores = {
-    [uuid("0f16c0e1-384e-4b5f-b7ce-886dda3bce41")] = 150,
-    [uuid("ebff743c-5e47-400a-8ea6-a3bdb417b457")] = 250,
-    [uuid("a1f62da5-dfab-4bfa-a918-75519517b753")] = 250,
+<pre class="language-slua line-numbers"><code class="language-slua">local farmAnimals = {
+    Cow = "Milk",
+    Chicken = "Eggs",
+    Sheep = "Wool",
+    Pig = "Meat",
+    Goat = "Milk",
+    Duck = "Eggs",
+    Horse = "Labor",
 }
 
--- comparator function: higher score first, then alphabetical name on ties
-local function sortScores(a, b)
+-- Extract the dictionary keys into an array and sort them alphabetically
+local sortedAnimals = {}
+for animal in pairs(farmAnimals) do
+    table.insert(sortedAnimals, animal)
+end
+
+table.sort(sortedAnimals)
+
+for _, animal in ipairs(sortedAnimals) do
+    print(`{animal} -> {farmAnimals[animal]}`)
+end
+--> Chicken -> Eggs
+--> Cow -> Milk
+--> Duck -> Eggs
+--> Goat -> Milk
+--> Horse -> Labor
+--> Pig -> Meat
+--> Sheep -> Wool
+
+-- Custom sort: sort by product first, then by animal name on ties
+table.sort(sortedAnimals, function(a, b)
+    if farmAnimals[a] == farmAnimals[b] then
+        return a < b
+    else
+        return farmAnimals[a] < farmAnimals[b]
+    end
+end)
+
+for _, animal in ipairs(sortedAnimals) do
+    print(`{farmAnimals[animal]} <- {animal}`)
+end
+--> Eggs <- Chicken
+--> Eggs <- Duck
+--> Labor <- Horse
+--> Meat <- Pig
+--> Milk <- Cow
+--> Milk <- Goat
+--> Wool <- Sheep</code></pre>
+
+- **Step 1 (lines 12–17):** Collecting the keys into `sortedAnimals` and calling `table.sort(sortedAnimals)` sorts the keys in ascending alphabetical order.
+- **Step 2 (lines 29–35):** `table.sort()` accepts an optional comparison function as a second argument. It calls that function with two elements `(a, b)` from the array and expects `true` if `a` belongs **before** `b`, or `false` otherwise.
+  - Because `sortedAnimals` contains animal names, we use `farmAnimals[a]` and `farmAnimals[b]` to compare their products, falling back to `a < b` when two animals produce the same thing.
+  - When a comparison function is only needed once, it's common to write it inline as an anonymous function (`function(a, b) ... end`).
+
+You can also pass a **named** function—useful when sorting an array of dictionaries, or when sorting in descending order (`>`):
+
+<pre class="language-slua line-numbers"><code class="language-slua">local players = {
+    { name = "Alice", points = 150 },
+    { name = "Bob", points = 250 },
+    { name = "Charlie", points = 250 },
+}
+
+local function byScore(a, b)
     if a.points == b.points then
-        return ll.GetDisplayName(a.userId) < ll.GetDisplayName(b.userId)
+        return a.name < b.name
     else
         return a.points > b.points
     end
 end
 
--- copy dictionary entries into an array so we can sort them
-local sorted = {}
-for userId, points in scores do
-    table.insert(sorted, { userId = userId, points = points })
-end
-
 -- pass the function itself (without parentheses)
-table.sort(sorted, sortScores)
+table.sort(players, byScore)
 
-for _, entry in sorted do
-    print(`{entry.points} - {ll.GetDisplayName(entry.userId)}`)
-end</code></pre>
+for _, player in ipairs(players) do
+    print(`{player.points} - {player.name}`)
+end
+--> 250 - Bob
+--> 250 - Charlie
+--> 150 - Alice</code></pre>
 
 **How the comparison function works:** `table.sort()` calls our function with two elements `(a, b)` from the array. It should return `true` if `a` belongs **before** `b`, and `false` otherwise.
 - Always use strict comparisons (`<` or `>`), **never** `<=` or `>=`. Returning `true` when two elements are equal causes `table.sort()` to fail with an `"invalid order function for sorting"` runtime error.
@@ -551,3 +613,21 @@ end</code></pre>
 - We can also write the comparator inline as an anonymous function:
   - <code class="language-slua">table.sort(sorted, function(a, b) return a.points > b.points end)</code>
 
+### Memory helpers (`table.create` and `table.shrink`)
+
+Because Second Life scripts run with limited memory, SLua provides two helpers for optimizing how tables allocate space:
+
+<pre class="language-slua line-numbers"><code class="language-slua">-- pre-allocate an array of 10 slots initialized to 0
+local totals = table.create(10, 0)
+
+-- free unused memory after removing many entries from a large table
+table.shrink(totals)
+
+-- for sparse arrays, pass true to allow moving sparse keys into the dictionary part
+table.shrink(sparseTab, true)</code></pre>
+
+**`table.create(count, value)`** creates an array of `count` elements (with `value` optional; if provided, every slot from `1` to `count` starts with that value).
+- Pre-sizing a large array avoids resizing it repeatedly as you fill it.
+
+**`table.shrink(t, shrink_sparse)`** releases unused internal capacity after you have deleted entries from a table.
+- `shrink_sparse` is optional (`false` by default); setting it to `true` lets SLua move keys from a sparse array into dictionary storage when doing so saves memory.
