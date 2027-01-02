@@ -11,31 +11,49 @@ And going on with the Study Groups!
 - **Dates:** Starting September 14th
 - **Days:** Mondays
 - **Time:** 11:00am - 12:30pm SLT
-- **Level:** basic knowledge of SLua
+- **Level:** Basic knowledge of SLua
 - **Teachers:** Suzanna (suzannalinn) & Ali (sungali)
 - **Format:** Text-only
 - **In-world Location:** [Builders Brewery (Sky Classroom)](https://maps.secondlife.com/secondlife/Builders%20Brewery/59/73/607)
  
 A variety of classes designed to expand your knowledge.
 
-### SLua - MOAP
+### SLua - Google Workspace: Connecting Second Life to the Cloud
 
-- **Dates:** Starting October 7th
+- **Dates:** Starting January 6th
 - **Days:** Wednesdays
 - **Time:** 11:00am - 12:30pm SLT
-- **Level:** intermediate knowledge of SLua
+- **Level:** Intermediate knowledge of SLua
+- **Requirements:** A Google Gmail account
 - **Teachers:** Suzanna (suzannalinn) & Ali (sungali)
 - **Format:** Text-only
 - **In-world Location:** [Builders Brewery (Sky Classroom)](https://maps.secondlife.com/secondlife/Builders%20Brewery/59/73/607)
  
-A series to learn how to dynamically control live web pages and create responsive interactive UIs directly on prim surfaces using Media-on-a-Prim (MOAP) with SLua scripting, using HTTP, HTML, CSS and JavaScript.
+A series to learn how to connect with Google Workspace services using SLua and Google Apps Script. Everything will be approached from a scripter's point of view, focusing on programmatic interaction with Google services rather than their use as an end user.
+
+- **Class 1. Introduction, setup and connection test**  
+  - Overview of the possibilities, configuration and first connection between your SLua script and Google. A simple "Hello from Google" example.
+- **Class 2. Google Sheets – Storing and managing data**
+  - Working with spreadsheets, storing and retrieving data.
+  - Practical example: building an in-world classroom statistics system, saving and managing the results in a spreadsheet.
+- **Class 3. Google Charts – Charts and statistics**
+  - Processing spreadsheet data and automatically generating charts and statistical information.
+  - Practical example: generating charts from the classroom statistics collected in the previous lesson.
+- **Class 4. Google Slides – Generating presentations**
+  - Creating and updating presentations programmatically.
+  - Practical example: generating a presentation from our classroom statistics and displaying it inworld using MOAP.
+- **Class 5. Google Calendar – Managing calendar events**
+  - Reading, creating and deleting calendar events.
+  - Practical example: accessing the public BB calendar and displaying its events inworld.
+- **Class 6. Examples and miscellaneous**
+  - A selection of additional practical examples demonstrating the possibilities of connecting SLua with Google Workspace.
 
 ### SLua - from Zero to Advanced
 
 - **Dates:** Starting as soon as SLua goes grid-wide
 - **Days:** Mondays and Wednesdays
 - **Time:** 11:00am - 12:30pm SLT
-- **Level:** basic programming skills (in LSL or another language), no prior SLua knowledge needed
+- **Level:** Basic programming skills (in LSL or another language), no prior SLua knowledge needed
 - **Teachers:** Suzanna (suzannalinn) & Ali (sungali)
 - **Format:** Text-only
 - **In-world Location:** [Builders Brewery (Sky Classroom)](https://maps.secondlife.com/secondlife/Builders%20Brewery/59/73/607)
