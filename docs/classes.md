@@ -34,19 +34,19 @@ A series to learn how to connect with Google Workspace services using SLua and G
 - **Class 1. Introduction, setup and connection test**  
 Overview of the possibilities, configuration and first connection between your SLua script and Google. A simple "Hello from Google" example.
 - **Class 2. Google Sheets – Storing and managing data**
-  - Working with spreadsheets, storing and retrieving data.
-  - Practical example: building an in-world classroom statistics system, saving and managing the results in a spreadsheet.
+Working with spreadsheets, storing and retrieving data.  
+Practical example: building an in-world classroom statistics system, saving and managing the results in a spreadsheet.
 - **Class 3. Google Charts – Charts and statistics**
-  - Processing spreadsheet data and automatically generating charts and statistical information.
-  - Practical example: generating charts from the classroom statistics collected in the previous lesson.
+Processing spreadsheet data and automatically generating charts and statistical information.  
+Practical example: generating charts from the classroom statistics collected in the previous lesson.
 - **Class 4. Google Slides – Generating presentations**
-  - Creating and updating presentations programmatically.
-  - Practical example: generating a presentation from our classroom statistics and displaying it inworld using MOAP.
+Creating and updating presentations programmatically.  
+Practical example: generating a presentation from our classroom statistics and displaying it inworld using MOAP.
 - **Class 5. Google Calendar – Managing calendar events**
-  - Reading, creating and deleting calendar events.
-  - Practical example: accessing the public BB calendar and displaying its events inworld.
+Reading, creating and deleting calendar events.  
+Practical example: accessing the public BB calendar and displaying its events inworld.
 - **Class 6. Examples and miscellaneous**
-  - A selection of additional practical examples demonstrating the possibilities of connecting SLua with Google Workspace.
+A selection of additional practical examples demonstrating the possibilities of connecting SLua with Google Workspace.
 
 ### SLua - from Zero to Advanced
 
