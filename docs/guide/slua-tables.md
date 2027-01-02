@@ -631,3 +631,68 @@ table.shrink(sparseTab, true)</code></pre>
 
 **`table.shrink(t, shrink_sparse)`** releases unused internal capacity after you have deleted entries from a table.
 - `shrink_sparse` is optional (`false` by default); setting it to `true` lets SLua move keys from a sparse array into dictionary storage when doing so saves memory.
+
+### Summary
+
+#### Array-only functions
+These assume a **proper array** (consecutive integer keys starting at `1`, with no `nil` holes).
+
+##### Adding & removing
+- **`table.insert(t, value)`** / **`table.insert(t, index, value)`**: Inserts an element at the end of `t`, or before `index` (shifting later elements up).
+- **`table.remove(t, index?)`**: Removes the last element (or the one at `index`), shifting later elements down to close the gap.
+- **`table.append(t, v1, v2, ...)`**: Appends one or more individual values to the end of `t`.
+- **`table.extend(t, other)`**: Appends all elements from `other` to the end of `t`.
+- **`table.move(src, from, to, destIndex, dest?)`**: Copies indices `from`..`to` from `src` into `dest` (default `src`) starting at `destIndex`.
+
+##### Searching, sorting & converting
+- **`table.find(t, value, init?)`**: Searches sequentially from `1` (or `init`) for an exact match and returns its index, or `nil` if not found.
+- **`table.sort(t, comp?)`**: Sorts `t` in place (ascending by default, or using a custom strict comparison function `comp(a, b)`).
+- **`table.concat(t, sep?, i?, j?)`**: Joins string/number elements into a single string separated by `sep`.
+- **`table.unpack(t, i?, j?)`**: Returns the elements of `t` as separate values.
+
+##### Creating, measuring & iterating
+- **`table.create(count, value?)`**: Creates a pre-sized array of `count` elements (optionally filled with `value`).
+- **`#t`** *(operator)*: Returns the length of a proper array (unreliable if `t` has `nil` holes).
+- **`ipairs(t)`**: Iterates `1, 2, 3, ...` in order, stopping at the first `nil`.
+
+#### Functions for any table
+These work on arrays, dictionaries, and mixed tables.
+
+##### Copying & memory
+- **`table.clone(t)`**: Creates a shallow copy of `t` (top-level keys and values only; nested tables still share references).
+- **`table.shrink(t, shrink_sparse?)`**: Frees unused allocated memory in `t`. When `shrink_sparse` is `true` (default `false`), sparse array keys can be moved into the dictionary part to save memory.
+
+##### Inspecting & iterating
+- **`pairs(t)`**: Iterates over all key-value pairs in `t` (in an unspecified order for dictionary keys; generalized `for k, v in t do` also works).
+- **`next(t, key?)`**: Returns the next `key, value` pair after `key` (or the first pair if omitted). `next(t) == nil` checks if any table is empty.
+- **`table.maxn(t)`**: Returns the largest positive numeric key in `t` (`0` if none).
+
+#### Return values at a glance
+Many table functions modify the table **in place**, which makes it easy to forget which ones return a table and which ones return nothing.
+
+##### Returns a table
+- **`table.create(count, value?)`**: Returns a **new** array table.
+- **`table.clone(t)`**: Returns a **new** shallow copy of `t`.
+- **`table.extend(t, other)`**: Modifies `t` in place **and** returns `t`.
+- **`table.move(src, from, to, destIndex, dest?)`**: Modifies `dest` (default `src`) in place **and** returns `dest`.
+- **`table.shrink(t, shrink_sparse?)`**: Shrinks `t` in place **and** returns `t`.
+
+##### Returns something else
+- **`table.remove(t, index?)`**: Modifies `t` in place and returns the **removed value** (or `nil`).
+- **`table.find(t, value, init?)`**: Returns the matching **index** (`number`) or `nil`.
+- **`table.concat(t, sep?, i?, j?)`**: Returns a **`string`**.
+- **`table.unpack(t, i?, j?)`**: Returns **multiple values** (the elements from `t`).
+- **`table.maxn(t)`**: Returns a **`number`**.
+- **`next(t, key?)`**: Returns the next **`key, value`** pair (or `nil`).
+- **`pairs(t)`** / **`ipairs(t)`**: Return the **iterator values** used by `for ... in` loops.
+
+##### Returns nothing (modifies in place, never assign `t = ...`)
+- **`table.insert(t, ...)`**
+- **`table.append(t, ...)`**
+- **`table.sort(t, comp?)`**
+
+#### Key rules to remember
+- **1-based indexing:** Array indices start at `1`, not `0`.
+- **`nil` deletes:** Assigning `t[key] = nil` removes an entry; using `nil` as a key raises an error. Use `table.remove()` rather than `= nil` to delete from the middle of an array.
+- **Dictionaries are unordered:** Don't rely on `pairs()` order or add new keys while iterating; extract and sort keys in an array when order matters.
+- **Variables hold references:** `t2 = t1` and `t1 == t2` work on table references, not copies or contents—use `table.clone()` (or a recursive helper) when you need an independent copy.
